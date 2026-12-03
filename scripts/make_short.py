@@ -67,10 +67,9 @@ for ps, pe in parts:
         if b <= ps or a >= pe: continue
         a2, b2 = a + PAD_OUT, b - PAD_IN          # leave a little air around speech
         # word guard (owner, Dec 2026: «обрывки в словах»): a cut edge never lands inside a (normal-length) word
-        for w_ in _all:
-            if w_['e'] - w_['s'] > 1.0: continue          # stretched whisper word = it spans a real pause
-            if w_['s'] < a2 < w_['e']: a2 = w_['e'] + 0.06
-            if w_['s'] < b2 < w_['e']: b2 = w_['s'] - 0.04
+        # (only a pause lying wholly INSIDE a word is skipped — a stop consonant; edges near word boundaries trust
+        #  the audio, whisper's word times are too loose for that)
+        if any(w_['e'] - w_['s'] <= 1.0 and w_['s'] + 0.08 < a and b < w_['e'] - 0.08 for w_ in _all): continue
         if b2 - a2 < max(0.10, sh.get('min_pause', G.get('min_pause', 0.25)) - 0.17): continue   # short breaths stay in = fewer jump cuts
         if a2 > cur: keeps.append([cur, min(a2, pe)])
         cur = max(cur, b2)
