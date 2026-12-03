@@ -30,7 +30,7 @@ The 12-video outdoor batch (projects v7_*) is the reference. What made it good �
    cut words, no missing words, the meaning flows from hook to conclusion.
 6. Render with: fps 60, crf 17, punch-in 1.12 + drift 0.06, no transitions, light-red terms, quiet music,
    retouch {skin 0, tone 0.2, nose_red, spots}. Native vertical sources are used as is (no upscaling).
-7. **Every video starts smoothly, without abrupt cuts:** the first ~3 s have no jump cuts and no punch-in
+7. **Every video starts smoothly, without abrupt cuts** (Dec 3 2026: a cut inside the first sentence at ~3.5 s read as «перебивка» → set `smooth_start` to cover the WHOLE first sentence, e.g. 5.0): the first ~3 s have no jump cuts and no punch-in
    (`smooth_start`, default 3.0 s — small pauses in the opening stay in).
 8. CHECK THE SOURCE FIRST, before any work: native phone files (.MOV/HEVC, vertical, real 60 fps) give the
    good result. The Nov-20 indoor batch (v6_*) came as re-encoded 1920×1080 H.264 «60 fps» with every frame
