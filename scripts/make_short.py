@@ -121,8 +121,16 @@ cx, cy = float(np.median(f[:, 1])) + sh.get('x_shift', 0), float(np.median(f[:, 
 cw = min(SRC_W, round(SRC_H * OUT_W / OUT_H / 2) * 2)  # 608 for landscape, full width for vertical
 bx = int(min(max(cx - cw / 2, 0), SRC_W - cw))
 
+HEAD_FRAC = sh.get('head_frac', G.get('head_frac'))   # owner (Dec 2026): head top at ~13% of the frame, not mid-screen
 def zoom_box(z):
     """crop box (x, y, w, h) inside the 9:16 base crop, scaled around the face"""
+    if HEAD_FRAC:
+        fwm = float(np.median(f[:, 3])); ht = cy - 0.78 * fwm          # head top in source pixels
+        z0 = max(1.0, SRC_H * (1 - HEAD_FRAC) / max(SRC_H - ht, 1))     # base zoom so the head can sit that high
+        Z = z * z0; w, h = int(cw / Z), int(SRC_H / Z)
+        fx_ = cx - bx
+        x = int(min(max(fx_ - w / 2, 0), cw - w)); y = int(min(max(ht - HEAD_FRAC * h, 0), SRC_H - h))
+        return x, y, w, h
     w, h = int(cw / z), int(SRC_H / z)
     fx = cx - bx
     x = int(min(max(fx - fx / z, 0), cw - w)); y = int(min(max(cy - cy / z, 0), SRC_H - h))

@@ -54,7 +54,7 @@ def score(img):
 
 # candidate times: only inside kept (spoken) parts of the short
 ts = []
-for a, b in parts:
+for a, b, *_ in parts:
     t = a + 0.1
     while t < b - 0.1:
         if not any(s0 + 0.05 < t < s1 - 0.05 for s0, s1 in sil): ts.append(round(t, 2))
