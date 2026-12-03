@@ -31,6 +31,9 @@ def grab(c):
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{t:.2f}', '-i', src, '-map', '0:v:0', '-frames:v', '1', '-vf', vf,
                           '-f', 'image2pipe', '-vcodec', 'png', '-'], capture_output=True).stdout
     im = cv2.imdecode(np.frombuffer(raw, np.uint8), 1)
+    if c.get('phone_fx'):                                  # same lit-phone effect as in the short
+        from phone_fx import PhoneFX
+        im = PhoneFX(c['phone_fx'])(im, t, bx)
     rt = c.get('retouch')
     if rt == 'still' or isinstance(rt, (int, float)) and rt: im = still_retouch(im, 1.0 if rt == 'still' else rt)
     elif rt: im = skin.Retoucher(rt)(im)

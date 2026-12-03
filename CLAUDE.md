@@ -94,6 +94,11 @@ Per short in config.json (anchor by `"word"`, source time `"at"` or output time 
   sheet over the whole short (uniform frames + fastest-motion frames) before sending.
 - `teeth` (inside `retouch`, e.g. 0.6) — light natural teeth whitening (owner, Dec 2026); `zoom_anchor: "top"` —
   punch-in/drift crop only bottom/sides so the headroom above the head stays (16:9 → 9:16 reels).
+- `phone_fx` — when he holds up the phone: screen lights up with a text («HELP»), room dims, light spills on the
+  hand/face. Track first: `scripts/phone_track.py src out.json --seed-t T --seed "TLx,TLy TRx,TRy BRx,BRy BLx,BLy"
+  --from A --to B` (optical flow; seed corners read off a gridded full-res frame), check the quads on a sheet,
+  then `"phone_fx": {"track", "on", "off", "text", "dim", "glow"}` per short (covers take it too). Keep the phone
+  inside the 9:16 crop (`x_shift`).
 - `loop` — `true`: endless video. Last segment uses the first segment's zoom, HARD cut back to the start (the
   owner disliked the dissolve; `"loop_xfade": 0.35` re-enables it), music has no audible fade, hook title hidden (`"hook_in_loop": true` to keep it). The CONTENT
   must loop too: end on a phrase that leads into the opening line (e.g. end «…ролик, который тоже начался

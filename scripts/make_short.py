@@ -244,6 +244,11 @@ def render():
     from skin import Retoucher
     rt = Retoucher(sh.get('retouch', G.get('retouch')), size=float(np.median(f[:, 3])))   # expected face width from faces.json
     cv2.setNumThreads(2)
+    pcfg = sh.get('phone_fx', G.get('phone_fx'))
+    pfx = None
+    if pcfg:
+        from phone_fx import PhoneFX
+        pfx = PhoneFX(pcfg)
     wd = G['workdir']; sid = sh['id']
     afg = f"{wd}/{sid}.afilter"; open(afg, 'w').write(";\n".join(aparts))
     voice = f"{wd}/{sid}.voice.wav"
@@ -276,6 +281,8 @@ def render():
                 fr = np.frombuffer(buf, np.uint8).reshape(SRC_H, cw, 3).copy()
                 if G.get('skin', True):
                     fr = rt(fr)          # tracked every frame, corrections fade out slowly (skin.Retoucher)
+                if pfx is not None:
+                    fr = pfx(fr, s + k / FPS, bx)   # phone screen lights up, room dims (phone_fx.py)
                 dr = G.get('drift', 0.0)        # dynamics without transitions: slow push-in within every segment
                 if dr: zx, zy, zw, zh = zoom_box(z * (1 + dr * k / max(n - 1, 1)))
                 last = cv2.resize(fr[zy:zy + zh, zx:zx + zw], (OUT_W, OUT_H), interpolation=cv2.INTER_LANCZOS4)
