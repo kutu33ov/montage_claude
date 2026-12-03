@@ -199,22 +199,27 @@ def make(c):
         d = max(0, c.get('head_top', 440) - top)          # move the frame down so the giant words stay readable
         if d:                                              # the strip that appears on top: reflected + blurred sky
             bgr = cv2.copyMakeBorder(bgr, d, 0, 0, 0, cv2.BORDER_REPLICATE)[:H]   # (reflect mirrored the head)
-            n = d + 80; strip = cv2.GaussianBlur(bgr[:n], (0, 0), 40).astype(np.float32)
+            n = d + 80
+            # smooth colour field from the real top rows (no streaks, no mirrored head): tiny version -> blur -> up
+            src_top = bgr[d:d + max(d, 200)]
+            small = cv2.resize(src_top, (12, 6), interpolation=cv2.INTER_AREA)
+            strip = cv2.GaussianBlur(cv2.resize(small, (W, n), interpolation=cv2.INTER_CUBIC), (0, 0), 30).astype(np.float32)
             g = np.clip(np.arange(n, dtype=np.float32) / n, 0, 1)[:, None, None]
-            strip *= 0.45 + 0.55 * g                                               # darker towards the top
+            strip *= (0.8 + 0.2 * g) if c.get('light') else (0.45 + 0.55 * g)                                              # darker towards the top
             a = np.clip((np.arange(n) - d) / 80, 0, 1)[:, None, None]                # blend into the real frame
             bgr[:n] = (strip * (1 - a) + bgr[:n] * a).astype(np.uint8)
             m = np.concatenate([np.zeros((d, W), np.float32), m])[:H]
             rgb = to_pil(bgr)
         person = rgb.copy(); person.putalpha(Image.fromarray((m * 255).astype(np.uint8)))
-        img = bottom_fade(ImageEnhance.Brightness(rgb).enhance(0.85), 0.5, 0.75)
+        LIGHT = c.get('light', False)                        # owner: «не хочу тёмное» — no global dimming, faint fade
+        img = rgb.copy() if LIGHT else bottom_fade(ImageEnhance.Brightness(rgb).enhance(0.85), 0.5, 0.75)
         big, _ = text_layer(c['big'], c.get('big_size', 260), maxw=W - 60, tilt=c.get('big_tilt', 0))
         pos = (-200, int(c.get('big_y', 420) - big.height / 2))
         if c.get('front'):                                 # «top»: same layout, words in FRONT of the speaker
             img.alpha_composite(person); img.alpha_composite(big, pos)
         else:
             img.alpha_composite(big, pos); img.alpha_composite(person)
-        img = bottom_fade(img, 0.62, 0.55)
+        img = bottom_fade(img, 0.72, 0.3) if LIGHT else bottom_fade(img, 0.62, 0.55)
         put_text(img, c, 1560)
     img.convert('RGB').save(c['out'], quality=95); print('ok', c['out'])
 
