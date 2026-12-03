@@ -92,7 +92,7 @@ Per short in config.json (anchor by `"word"`, source time `"at"` or output time 
   (+warmth so it's never pale); small red dots removed (`spots`). Extra redness zones (`forehead`,
   `cheek_left`…) via `zones`. The owner checks the nose tip frame by frame — verify with a nose contact
   sheet over the whole short (uniform frames + fastest-motion frames) before sending.
-- `head_frac` (e.g. 0.18) + `cap_margin` 430 — DEFAULT for 16:9 → 9:16 reels (owner, Dec 3 2026: «голова прям в середине, плохо»): base zoom so the head top sits at ~18% of the frame; captions stay below the beard.
+- `head_frac` 0.28 + `zoom` 1.06 + `cap_margin` 360 — DEFAULT for 16:9 → 9:16 reels (owner, Dec 3 2026): head higher than mid-screen («голова в центре — плохо») but NOT a big close-up («я слишком большой, просто голова в камере»); 0.18/1.12 was too tight. Captions on the chest, never on the beard.
 - `teeth` (inside `retouch`, e.g. 0.6) — light natural teeth whitening (owner, Dec 2026); `zoom_anchor: "top"` —
   punch-in/drift crop only bottom/sides so the headroom above the head stays (16:9 → 9:16 reels).
 - `phone_fx` — when he holds up the phone: screen lights up with a text («HELP»), room dims, light spills on the
