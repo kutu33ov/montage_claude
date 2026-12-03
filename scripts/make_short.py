@@ -66,6 +66,11 @@ for ps, pe in parts:
     for a, b in sil:
         if b <= ps or a >= pe: continue
         a2, b2 = a + PAD_OUT, b - PAD_IN          # leave a little air around speech
+        # word guard (owner, Dec 2026: «обрывки в словах»): a cut edge never lands inside a (normal-length) word
+        for w_ in _all:
+            if w_['e'] - w_['s'] > 1.0: continue          # stretched whisper word = it spans a real pause
+            if w_['s'] < a2 < w_['e']: a2 = w_['e'] + 0.06
+            if w_['s'] < b2 < w_['e']: b2 = w_['s'] - 0.04
         if b2 - a2 < max(0.10, sh.get('min_pause', G.get('min_pause', 0.25)) - 0.17): continue   # short breaths stay in = fewer jump cuts
         if a2 > cur: keeps.append([cur, min(a2, pe)])
         cur = max(cur, b2)
@@ -149,14 +154,27 @@ LOOP = sh.get('loop', G.get('loop', False))
 if LOOP and plan:   # endless video: the last frame must look like the first one
     plan[-1] = (plan[-1][0], plan[-1][1], plan[0][2])
 
+# voice = MONO in the centre (owner, Dec 2026). Phone/lav takes often have the voice in ONE channel only
+# (v10_8: left -33 dB, right -91 dB) -> take the channel that has the voice, else average both.
+def _chan_db(c):
+    o = subprocess.run(['ffmpeg', '-v', 'info', '-i', SRC, '-t', '120', '-af', f'pan=mono|c0={c},volumedetect', '-f', 'null', '-'],
+                       capture_output=True, text=True).stderr
+    m = re.search(r'mean_volume: ([-\d.]+)', o); return float(m.group(1)) if m else -99.0
+_nch = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', SRC],
+                      capture_output=True, text=True).stdout.strip()
+if _nch == '2':
+    _l, _r = _chan_db('FL'), _chan_db('FR')
+    _MONO = 'pan=mono|c0=FL' if _l - _r > 12 else 'pan=mono|c0=FR' if _r - _l > 12 else 'pan=mono|c0=0.5*FL+0.5*FR'
+else:
+    _MONO = 'pan=mono|c0=c0'
 aparts, labels = [], []
 for i, (s, e, z) in enumerate(plan):
     d = e - s; fa = min(0.012, d / 4)
-    aparts.append(f"[0:a]atrim={s:.3f}:{e:.3f},asetpts=PTS-STARTPTS,afade=t=in:d={fa:.3f},afade=t=out:st={d - fa:.3f}:d={fa:.3f}[a{i}]")
+    aparts.append(f"[0:a]{_MONO},atrim={s:.3f}:{e:.3f},asetpts=PTS-STARTPTS,afade=t=in:d={fa:.3f},afade=t=out:st={d - fa:.3f}:d={fa:.3f}[a{i}]")
     labels.append(f"[a{i}]")
 _tot = sum(e - s for s, e, z in plan)
 _end = '' if sh.get('loop', G.get('loop', False)) else f",afade=t=out:st={max(0, _tot - 0.2):.3f}:d=0.2"   # soft end, no click
-aparts.append(f"{''.join(labels)}concat=n={len(plan)}:v=0:a=1{_end},loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+aparts.append(f"{''.join(labels)}concat=n={len(plan)}:v=0:a=1{_end},loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,pan=stereo|c0=c0|c1=c0[aout]")
 ass_path = f"{G['workdir']}/{sh['id']}.ass"
 
 # ---------- captions (ASS) ----------

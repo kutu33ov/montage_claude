@@ -146,6 +146,12 @@ on every cut. All bundled sounds/music/LUTs are synthesised by `gen_sfx.py` / `g
 - Retouch: light skin smoothing (strength 0.5) + redness fix only in the zones he names (default: nose tip),
   matched to the surrounding skin tone (it must never look pale). The owner dislikes heavy/plastic smoothing.
 - Loudness −14 LUFS.
+- **Audio (Dec 2026)**: the voice is ALWAYS mono in the centre — sources often have the voice in ONE channel only
+  (v10: left −33 dB, right −91 dB; every short sounded left-only). make_short takes the channel with the voice
+  (`pan=mono`) and outputs it on both channels. Check L == R on every render.
+- Pauses: `scripts/silences.py` — silencedetect threshold adapts to the recording level (quiet indoor takes: ≈ −45 dB;
+  the old fixed −35 dB clipped soft word starts/ends — «обрывки в словах»), plus a word guard in make_short
+  (a cut edge never lands inside a word).
 **Covers (1080×1920)**
 - CURRENT STYLE (Nov 23 2026): `scripts/cover_dyn.py`, layout `behind` + `"front": true` — two giant words on top
   (2nd one red), short white line at the bottom, text IN FRONT of the speaker (not behind the head) but SMALL

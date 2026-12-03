@@ -46,14 +46,9 @@ if not os.path.exists(f'{proj}/transcript.json'):
         run([sys.executable, f'{HERE}/transcribe.py', f'{proj}/audio.wav', f'{proj}/transcript.json'], stdout=fo, env=env)
 
 # 4. silences
-p = subprocess.run(['ffmpeg', '-i', f'{proj}/audio.wav', '-af', 'silencedetect=n=-35dB:d=0.25', '-f', 'null', '-'],
-                   capture_output=True, text=True)
-sil, st = [], 0.0
-for l in p.stderr.splitlines():
-    m = re.search(r'silence_start: ([\d.]+)', l)
-    if m: st = float(m.group(1))
-    m = re.search(r'silence_end: ([\d.]+)', l)
-    if m: sil.append([st, float(m.group(1))])
+sys.path.insert(0, HERE)
+import silences as _silences
+sil, _thr = _silences.detect(f'{proj}/audio.wav')   # threshold adapts to the recording level
 json.dump(sil, open(f'{proj}/silences.json', 'w'))
 
 # 5. faces (1 per second) — YuNet: finds frontal AND 3/4 / side faces (Haar picked wall plates / clocks)
