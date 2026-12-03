@@ -102,6 +102,9 @@ Per short in config.json (anchor by `"word"`, source time `"at"` or output time 
   `hqdn3d=5:4:8:6,curves=all='0/0 0.08/0.12 0.25/0.36 0.6/0.72 1/1',eq=saturation=1.06,unsharp=5:5:0.45`
   (denoise + lift shadows/mids, blacks stay black — plain gamma made a grey veil). In low light the nose retouch
   does NOT work (owner) — set `"skin": false` (no retouch at all) for evening/night footage.
+- Indoor warm-lamp footage, owner liked (Dec 2026) — «красивый цветокор» prefilter:
+  `curves=all='0/0.015 0.25/0.23 0.5/0.5 0.75/0.78 1/0.985',colorbalance=rs=-0.04:bs=0.05:rm=-0.02:bm=0.02:rh=0.03:gh=0.01:bh=-0.02,eq=saturation=0.94`
+  Owner (Dec 3 2026): face retouch on video «сильно выделяется» — default to NO face retouch (only `teeth` if asked).
 - `fx.progress_bar`, `fx.watermark` ("@nick") — off by default.
 - `terms` — list of terms (global or per short) coloured light red (`term_color`, default FF6B6B) in the captions;
   word forms match by stem, multi-word terms colour every word. The owner wants terms highlighted.
