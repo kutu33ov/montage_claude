@@ -92,6 +92,8 @@ Per short in config.json (anchor by `"word"`, source time `"at"` or output time 
   (+warmth so it's never pale); small red dots removed (`spots`). Extra redness zones (`forehead`,
   `cheek_left`…) via `zones`. The owner checks the nose tip frame by frame — verify with a nose contact
   sheet over the whole short (uniform frames + fastest-motion frames) before sending.
+- `teeth` (inside `retouch`, e.g. 0.6) — light natural teeth whitening (owner, Dec 2026); `zoom_anchor: "top"` —
+  punch-in/drift crop only bottom/sides so the headroom above the head stays (16:9 → 9:16 reels).
 - `loop` — `true`: endless video. Last segment uses the first segment's zoom, HARD cut back to the start (the
   owner disliked the dissolve; `"loop_xfade": 0.35` re-enables it), music has no audible fade, hook title hidden (`"hook_in_loop": true` to keep it). The CONTENT
   must loop too: end on a phrase that leads into the opening line (e.g. end «…ролик, который тоже начался

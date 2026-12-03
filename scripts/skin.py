@@ -259,7 +259,36 @@ class Retoucher:
             out = fix_nose_red(out, box, self.ref, self.cfg.get('warmth', 2.5), zone=zone, lip_y=lip_y)
         if self.cfg.get('spots', ['nose_wide']):
             out = fix_spots(out, box, zone, strength=1.2)
+        if self.cfg.get('teeth', 0):                     # light natural whitening (owner, Dec 2026)
+            out = whiten_teeth(out, lm, w, self.cfg['teeth'])
         return out
+
+def whiten_teeth(img, lm, w, strength=0.5):
+    """Light, natural teeth whitening: inside the mouth (between the mouth-corner landmarks) only the bright,
+    low-red pixels (teeth, not lips/tongue/gums) lose part of their yellow cast and get a touch brighter.
+    Never pure white: yellow is pulled ~half-way to neutral."""
+    if strength <= 0 or lm is None: return img
+    r, l = lm[3], lm[4]; mw = float(np.linalg.norm(l - r))
+    if mw < 8: return img
+    c = (r + l) / 2 + np.array([0, mw * 0.06])
+    x0, x1 = int(max(c[0] - mw * 0.75, 0)), int(min(c[0] + mw * 0.75, img.shape[1]))
+    y0, y1 = int(max(c[1] - mw * 0.45, 0)), int(min(c[1] + mw * 0.55, img.shape[0]))
+    if x1 - x0 < 6 or y1 - y0 < 6: return img
+    roi = img[y0:y1, x0:x1]
+    ycc = cv2.cvtColor(roi, cv2.COLOR_BGR2YCrCb).astype(np.float32)
+    Y, Cr, Cb = ycc[..., 0], ycc[..., 1], ycc[..., 2]
+    ell = np.zeros(Y.shape, np.float32)
+    cv2.ellipse(ell, (int(c[0] - x0), int(c[1] - y0)), (int(mw * 0.52), int(mw * 0.3)), 0, 0, 360, 1, -1)
+    med = np.median(Y[ell > 0]) if (ell > 0).any() else 128
+    teeth = (Y > max(med + 12, 95)) & (Cr < 152) & (Cb > 95) & (Cb < 134)
+    m = cv2.GaussianBlur((teeth * ell).astype(np.float32), (0, 0), max(mw * 0.02, 1.2)) * strength
+    m = np.clip(m, 0, 1)
+    ycc[..., 2] = Cb + (128 - Cb) * np.clip(m * 1.1, 0, 1) * (Cb < 128)        # less yellow
+    ycc[..., 1] = Cr + (130 - Cr) * m * 0.5                                         # less red/pink cast
+    ycc[..., 0] = Y + (255 - Y) * m * 0.12                                          # a touch brighter
+    out = img.copy()
+    out[y0:y1, x0:x1] = cv2.cvtColor(np.clip(ycc, 0, 255).astype(np.uint8), cv2.COLOR_YCrCb2BGR)
+    return out
 
 _yunet = None
 def yunet_detect(img):

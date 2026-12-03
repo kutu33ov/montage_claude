@@ -126,6 +126,7 @@ def zoom_box(z):
     w, h = int(cw / z), int(SRC_H / z)
     fx = cx - bx
     x = int(min(max(fx - fx / z, 0), cw - w)); y = int(min(max(cy - cy / z, 0), SRC_H - h))
+    if sh.get('zoom_anchor', G.get('zoom_anchor')) == 'top': y = 0   # keep the headroom: zoom crops bottom/sides only
     return x, y, w, h
 
 # ---------- segment plan ----------
