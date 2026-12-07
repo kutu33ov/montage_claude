@@ -149,6 +149,9 @@ on every cut. All bundled sounds/music/LUTs are synthesised by `gen_sfx.py` / `g
 - **Remove / lower music in a recording**: `scripts/separate_voice.py in out_dir` — HTDemucs (safetensors weights from
   HF `AEmotionStudio/htdemucs-models` in `models/demucs`; dl.fbaipublicfiles.com is blocked) → `vocals.wav` + `music.wav`.
   Remux with the video stream COPIED (`-c:v copy -tag:v hvc1`), voice mono-centred, −14 LUFS; music at −16 dB if kept.
+- **Other people's voices in the background**: `scripts/remove_bg_voices.py vocals.wav out.wav [words.json]` —
+  MossFormer2 speaker separation (pip `clearvoice`; it pins numpy 1.26, pipeline still works) used as a mask on the
+  full-band stem (−18 dB on the background voices in Dec 2026 test); words.json from whisper silences the gaps.
 - **Audio (Dec 2026)**: the voice is ALWAYS mono in the centre — sources often have the voice in ONE channel only
   (v10: left −33 dB, right −91 dB; every short sounded left-only). make_short takes the channel with the voice
   (`pan=mono`) and outputs it on both channels. Check L == R on every render.
