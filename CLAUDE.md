@@ -181,6 +181,7 @@ on every cut. All bundled sounds/music/LUTs are synthesised by `gen_sfx.py` / `g
   mid-word grimace, no teeth). Use `pick_frames.py`, look at the sheet, and if unsure offer 3 numbered options.
 **Delivery**
 - Send each short with SendUserFile as soon as it's rendered (don't batch); check a few frames first.
+- Make the cover for EVERY short right away, without being asked (owner, Dec 7 2026: «делай сразу для каждого превью»). Night footage: pass the short's `prefilter` to cover_dyn so the cover is as light as the video.
 - Show visual changes as 9:16 screenshots / before-after.
 - For every short give a title (+ one alternative). Offer descriptions/hashtags.
 - Remind that the container is temporary — the owner downloads the files.
