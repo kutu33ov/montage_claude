@@ -80,6 +80,18 @@ class FX:
         for em in sh.get('emphasis', []):
             tt = self.when(em)
             if tt is None: continue
+            if em.get('anim') == 'type':                  # typewriter (owner, Dec 2026): letters appear one by one + click
+                o = dict(em, rotate=0); full = self.make_text(em['text'], o); fw = full.shape[1]
+                x0 = (W - fw) // 2; step = em.get('step', 0.11); n = len(em['text'])
+                y = em.get('y', 1080); end = min(total, tt + em.get('dur', 1.6))
+                for k in range(1, n + 1):
+                    last = k == n
+                    im = self.make_text(em['text'][:k] + ('' if last else '|'), o)
+                    t0 = tt + (k - 1) * step
+                    self.overlays.append(dict(img=im, t0=t0, t1=end if last else t0 + step, pos='auto', anim='type',
+                                              y=y, x=x0, last=last))
+                    if em.get('sfx', 'click'): self.sfx.append(dict(file='click', t=t0, gain=em.get('gain', -10)))
+                continue
             txt = self.make_text(em['text'], em)
             y = em.get('y')
             if y is None and em.get('pos', 'auto') == 'auto': y = max(40, int(self.head_top - txt.shape[0] * 0.55))
@@ -291,13 +303,14 @@ class FX:
             else:
                 sc = 1.0
             alpha = min(1, a_in * 1.5, a_out)
+            if ov['anim'] == 'type': alpha = min(1, a_out) if ov.get('last') else 1.0
             img = ov['img']
             if abs(sc - 1) > 0.01:
                 img = cv2.resize(img, (max(2, int(img.shape[1] * sc)), max(2, int(img.shape[0] * sc))), interpolation=cv2.INTER_LINEAR)
             y = ov['y'] if ov.get('y') is not None else {'top': 170, 'upper': 330, 'center': (H - img.shape[0]) // 2,
                                                          'bottom': 1120}.get(ov['pos'], 200)
             y += (ov['img'].shape[0] - img.shape[0]) // 2
-            self.blend(frame, img, (W - img.shape[1]) // 2, int(y), alpha)
+            self.blend(frame, img, ov['x'] if ov.get('x') is not None else (W - img.shape[1]) // 2, int(y), alpha)
         if self.wm is not None:
             self.blend(frame, *self.wm)
         if self.progress:
