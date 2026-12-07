@@ -182,6 +182,7 @@ def ts(t):
     return f"{h}:{m:02d}:{s:05.2f}"
 
 MAXW, MAXC = 3, 16
+CAP_MODE = sh.get('cap_mode', G.get('cap_mode', 'word'))   # 'word' (default) | 'group'
 # short words that must stay with the NEXT word (never end a caption line)...
 PROCLITIC = set('в во к ко на с со у о об обо по за из от до для без под над при про через и а но или да не ни'.split())
 # ...and particles that stick to the PREVIOUS word (never start a caption line)
@@ -229,7 +230,23 @@ for gi, g in enumerate(groups):
     if b - a < 0.05: continue
     txt = ' '.join(x['t'] for x in g)
     fs = f"{{\\fs{int(78 * 18 / len(txt))}}}" if len(txt) > 18 else ''   # long line: shrink instead of wrapping
-    shown = ' '.join((TERM_ON + x['t'] + TERM_OFF) if is_term(gi, k) else x['t'] for k, x in enumerate(g))
+    def word(k, x): return (TERM_ON + x['t'] + TERM_OFF) if is_term(gi, k) else x['t']
+    if CAP_MODE == 'word':
+        # word-by-word (owner, Dec 2026: «чтобы прям по слову хорошо показывались»): each word appears exactly when
+        # it is spoken; words not yet said are invisible but keep their place, so the line never shifts.
+        starts = [max(a, src2out(x['s'])) for x in g]
+        for k in range(len(g)):
+            w0 = a if k == 0 else starts[k]
+            w1 = starts[k + 1] if k + 1 < len(g) else b
+            if w1 - w0 < 0.02: continue
+            parts_ = []
+            for j, x in enumerate(g):
+                if j < k: parts_.append(word(j, x))
+                elif j == k: parts_.append('{\\alpha&H60&\\t(0,60,\\alpha&H00&)}' + word(j, x) + '{\\alpha&H00&}')
+                else: parts_.append('{\\alpha&HFF&}' + x['t'] + '{\\alpha&H00&}')
+            ev.append(f"Dialogue: 0,{ts(w0)},{ts(w1)},Cap,,0,0,0,,{fs}{' '.join(parts_)}")
+        continue
+    shown = ' '.join(word(k, x) for k, x in enumerate(g))
     ev.append(f"Dialogue: 0,{ts(a)},{ts(b)},Cap,,0,0,0,,{fs}{shown}")
 hook = sh.get('hook')
 if LOOP and not sh.get('hook_in_loop', False): hook = None   # a title popping up on every loop gives the seam away

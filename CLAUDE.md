@@ -140,6 +140,10 @@ on every cut. All bundled sounds/music/LUTs are synthesised by `gen_sfx.py` / `g
 **Edit**
 - Pauses cut by audio silence (not whisper timestamps). Punch-in zoom 1.12 toggles on jump cuts.
 - Subtitles: white, thin black outline, 1–3 words, lowercase, Inter ExtraBold, lower third.
+  Dec 2026: `cap_mode: "word"` (DEFAULT) — word-by-word: each word appears exactly when spoken (60 ms fade-in),
+  words not yet said keep their place invisibly so the line never shifts («чтобы прям по слову»). `"group"` = old mode.
+- Typewriter accent: emphasis `"anim": "type"` (letters + cursor + click), `"y"` just under the chin (owner: «ниже
+  головы»); for native vertical night selfies the chin sits ~1300–1400 px → y ≈ chin, `cap_margin` ≈ 200.
   Prepositions/short conjunctions (в, к, на, с, по, и, а, не…) are NEVER the last word of a caption — they move
   to the next caption with their word; particles (же, ли, бы) stay with the previous word. Lines longer than
   18 chars shrink the font instead of wrapping. (Implemented in make_short.py — keep it that way.)
