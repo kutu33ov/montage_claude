@@ -146,6 +146,9 @@ on every cut. All bundled sounds/music/LUTs are synthesised by `gen_sfx.py` / `g
 - Retouch: light skin smoothing (strength 0.5) + redness fix only in the zones he names (default: nose tip),
   matched to the surrounding skin tone (it must never look pale). The owner dislikes heavy/plastic smoothing.
 - Loudness −14 LUFS.
+- **Remove / lower music in a recording**: `scripts/separate_voice.py in out_dir` — HTDemucs (safetensors weights from
+  HF `AEmotionStudio/htdemucs-models` in `models/demucs`; dl.fbaipublicfiles.com is blocked) → `vocals.wav` + `music.wav`.
+  Remux with the video stream COPIED (`-c:v copy -tag:v hvc1`), voice mono-centred, −14 LUFS; music at −16 dB if kept.
 - **Audio (Dec 2026)**: the voice is ALWAYS mono in the centre — sources often have the voice in ONE channel only
   (v10: left −33 dB, right −91 dB; every short sounded left-only). make_short takes the channel with the voice
   (`pan=mono`) and outputs it on both channels. Check L == R on every render.
