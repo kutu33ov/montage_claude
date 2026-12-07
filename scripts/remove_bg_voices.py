@@ -16,8 +16,12 @@ src, out = sys.argv[1], sys.argv[2]; words = sys.argv[3] if len(sys.argv) > 3 el
 SR = 44100
 with tempfile.TemporaryDirectory() as td:
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-ac', '1', '-ar', '16000', f'{td}/v16.wav'], check=True)
-    from clearvoice import ClearVoice
-    res = ClearVoice(task='speech_separation', model_names=['MossFormer2_SS_16K'])(input_path=f'{td}/v16.wav', online_write=False)
+    cache = out + '.spk.npy'
+    if os.path.exists(cache): res = list(np.load(cache))
+    else:
+        from clearvoice import ClearVoice
+        res = ClearVoice(task='speech_separation', model_names=['MossFormer2_SS_16K'])(input_path=f'{td}/v16.wav', online_write=False)
+        np.save(cache, np.stack([np.asarray(x, np.float32).squeeze() for x in res]))
     v16 = rd(f'{td}/v16.wav', 16000)
 spk = [np.asarray(x, np.float64).squeeze() for x in res]
 n = min([len(v16)] + [len(s) for s in spk])
@@ -36,6 +40,15 @@ M = uniform_filter(P0 / (P0 + P1 + 1e-12), (3, 3))
 band = (f > 2000) & (f < 7400)
 M[f > 7400] = (P0[band].sum(0) / (P0[band].sum(0) + P1[band].sum(0) + 1e-12))[None, :]   # 16 kHz model has no high band
 M = np.clip(M, 0.03, 1) ** 1.3
+# sibilants («-ся», «с», «ш») inside HIS words: the 16 kHz model gives them to the other speaker → «отдалится» became
+# «отдалит» (owner, Dec 2026). Inside his words (+tail) the band above 3 kHz is never pulled below 0.85.
+_W = json.load(open(words)) if words else []
+if _W:
+    tt = np.arange(M.shape[1]) * 512 / SR
+    inw = np.zeros(len(tt), bool)
+    for s_, e_, *_ in _W: inw |= (tt >= s_ - 0.05) & (tt <= e_ + 0.15)
+    hi = f > 3000
+    M[np.ix_(hi, inw)] = np.maximum(M[np.ix_(hi, inw)], 0.85)
 _, y = istft(V * M, **kw)
 if words:
     m = np.zeros(len(y))
