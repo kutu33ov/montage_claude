@@ -1,0 +1,39 @@
+[
+ {
+  "layout": "behind",
+  "front": true,
+  "retouch": null,
+  "big_size": 140,
+  "size": 95,
+  "big_y": 420,
+  "head_top": 600,
+  "y": 1610,
+  "light": true,
+  "src": "/home/user/montage_claude/projects/v11_1/src.mp4",
+  "t": 19.5,
+  "cx": 540,
+  "out": "/home/user/montage_claude/projects/covers_v10/11_izvinyaeshsya.jpg",
+  "big": [
+   [
+    [
+     "ВСЕГДА",
+     0
+    ]
+   ],
+   [
+    [
+     "ИЗВИНЯЕШЬСЯ?",
+     1
+    ]
+   ]
+  ],
+  "lines": [
+   [
+    [
+     "ДАЖЕ КОГДА ПРАВ",
+     0
+    ]
+   ]
+  ]
+ }
+]
