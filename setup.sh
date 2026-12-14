@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One-time setup of the montage toolkit in a fresh container.
-set -e
+set +e   # never fail the session start; steps below retry
 cd "$(dirname "$0")"
-pip install -q faster-whisper "opencv-python-headless<5" pillow numpy scipy huggingface_hub
+for t in 1 2 3; do pip install -q faster-whisper "opencv-python-headless<5" pillow numpy scipy huggingface_hub && break; sleep 10; done
 # fonts (Inter, SIL OFL) if the system doesn't have them
 if ! fc-list | grep -q "Inter ExtraBold"; then
   mkdir -p ~/.fonts && cp assets/fonts/*.otf ~/.fonts/ && fc-cache -f >/dev/null
