@@ -236,6 +236,10 @@ python3 scripts/make_long.py projects/<name>/long.json               # out/<id>.
 - Dirty / dusty desk on a tripod shot: `scripts/cleanplate.py build src work/clean --ranges … --poly …` (median plate,
   specks removed) + `"cleanplate": {"dir", "ranges"}` — only where the desk is visible, hands untouched.
 - Speed: ~3× realtime per output second + ~3 min audio for 8 min; `--keep-audio` reuses the sound for previews.
+- DELIVERY of long videos: SendUserFile refuses > ~400 MB and the app can't download big files («файл слишком
+  большой»). Split the full-quality render losslessly into parts ≤ ~170 MB (`ffmpeg -i f -c copy -map 0 -f segment
+  -segment_times … -reset_timestamps 1`), decode-check each, send part 1 first to confirm the download works; also
+  offer one file ≈ 180 MB (2-pass x264 ~2.9 Mbps, 1080p60).
 
 ## Assets
 `assets/sfx`, `assets/music`, `assets/luts`, `assets/overlays`, `assets/images` — owner's effect packs
