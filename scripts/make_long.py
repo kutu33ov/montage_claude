@@ -80,6 +80,7 @@ for ps, pe in parts:
     cur = ps
     for a, b in sil:
         if b <= ps or a >= pe: continue
+        if any(x <= a and b <= y for x, y in C.get('keep_pauses', [])): continue   # his own timing (gags) stays
         a2, b2 = a + PAD_OUT, b - PAD_IN
         # word guard: a pause lying wholly inside a normal-length word is a stop consonant, not a pause
         if any(w['e'] - w['s'] <= 1.0 and w['s'] + 0.08 < a and b < w['e'] - 0.08 for w in ALL): continue
@@ -301,7 +302,49 @@ for gi, (g, big) in enumerate(groups):
     if gi + 1 < len(groups): b = min(b + 0.4, groups[gi + 1][0][0]['o']) if groups[gi + 1][0][0]['o'] - b < 0.5 else b
     CAPS.append((a, min(b, TOTAL), [(x['o'], x['t']) for x in g], big))
 _capcache = {}
+CAP_MODE = CAP.get('mode', 'all')   # 'all' = every word (first long video) | 'none' = only kinetic moments
+sys.path.insert(0, HERE)
+from kinetic import Kinetic, Panel
+def _room(it):
+    """free width beside the speaker AND his chair (the matte cuts them out together) in the block's band;
+    tries a few heights so a big word never hides behind him (owner wants it readable)"""
+    from kinetic import Matte
+    global _MATTE
+    if '_MATTE' not in globals(): _MATTE = Matte()
+    seg = next((p for p in plan if p[0] - 0.01 <= it['from'] <= p[1] + 0.01), plan[0])
+    z, (cx, cy, fw) = seg[2], seg[3]
+    x, y, w_, h_ = box(z, cx, cy, fw)
+    o = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f"{it['from'] + 0.3:.2f}", '-i', SRC, '-frames:v', '1', '-f', 'rawvideo',
+                        '-pix_fmt', 'bgr24', '-'], capture_output=True).stdout
+    fr = np.frombuffer(o, np.uint8).reshape(H, W, 3)
+    M = np.float32([[W / w_, 0, -x * W / w_], [0, H / h_, -y * H / h_]])
+    _MATTE.prev = None
+    m = _MATTE(cv2.warpAffine(fr, M, (W, H))) > 0.4
+    mg = it.get('margin', 120); best = None
+    for yc in ([it['y']] if 'y' in it else [0.42, 0.32, 0.24]):
+        band = m[int(max(0, yc * H - 170)):int(min(H, yc * H + 170))]
+        cols = np.where(band.sum(0) > 4)[0]
+        if len(cols) == 0: room = 780
+        elif it.get('side', 'left') == 'right': room = W - mg - cols.max() - 24
+        else: room = cols.min() - mg - 24
+        if best is None or room > best[0] + 60: best = (room, yc)
+        if room >= 600: best = (room, yc); break
+    it.setdefault('y', best[1])
+    return int(min(780, max(360, best[0])))
+for it in C.get('kinetic', []):
+    if it.get('side', 'auto') == 'auto':          # pick the side with more room beside him
+        r = {}
+        for sd in ('left', 'right'):
+            t_ = dict(it, side=sd); r[sd] = (_room(t_), t_['y'])
+        sd = max(r, key=lambda k: r[k][0]); it['side'], it['maxw'], it['y'] = sd, r[sd][0], r[sd][1]
+    else:
+        it.setdefault('maxw', _room(it))
+KIN = Kinetic(C.get('kinetic', []), words, src2out, W, H) if C.get('kinetic') else None
+PAN = Panel(C.get('panels', []), anchor_out, W, H) if C.get('panels') else None
 def caption(frame, t):
+    if KIN is not None: frame = KIN(frame, t)          # kinetic words go BEHIND the speaker, panels on top
+    if PAN is not None: frame = PAN(frame, t)
+    if CAP_MODE == 'none' or (KIN is not None and KIN.active(t)): return frame
     if any(a <= t < b for a, b in NOCAP): return frame
     for a, b, ws, big in CAPS:
         if a <= t < b:
@@ -360,9 +403,15 @@ def build_audio(path):
                     '-c:a', 'pcm_s16le', '-ar', '48000', path], check=True)
 
 # ---------------- render ----------------
+CP = None
+if C.get('cleanplate'):
+    from cleanplate import CleanPlate
+    CP = CleanPlate(C['cleanplate']['dir'], C['cleanplate']['ranges'])
+
 def render(a=0.0, b=None):
     b = TOTAL if b is None else min(b, TOTAL)
-    wav = f'{wd}/{VID}.wav'; build_audio(wav)
+    wav = f'{wd}/{VID}.wav'
+    if not ('--keep-audio' in sys.argv and os.path.exists(wav)): build_audio(wav)   # previews: reuse the sound
     out = f"{od}/{VID}{'' if (a, b) == (0.0, TOTAL) else f'_preview_{a:.0f}_{b:.0f}'}.mp4"
     enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
         '-ss', f'{a:.3f}', '-i', wav, '-map', '0:v', '-map', '1:a', '-vf', 'scale=out_color_matrix=bt709:out_range=tv',
@@ -384,7 +433,9 @@ def render(a=0.0, b=None):
         last = None
         for k in range(n):
             buf = rd.stdout.read(fsz)
-            if len(buf) == fsz: last = np.frombuffer(buf, np.uint8).reshape(H, W, 3)
+            if len(buf) == fsz:
+                last = np.frombuffer(buf, np.uint8).reshape(H, W, 3)
+                if CP is not None: last = CP(last, ss + k / FPS)     # dusty desk -> clean plate
             if last is None: continue
             zz = z * (1 + DRIFT * (k0 + k) / segn)
             x, y, w_, h_ = box(zz, cx, cy, fw)
@@ -400,7 +451,11 @@ def render(a=0.0, b=None):
 
 print(f"{VID}: {len(keeps)} pieces, source {sum(b - a for a, b in parts):.1f}s -> {TOTAL:.1f}s; "
       f"{len(OV)} inserts, {len(CAPS)} captions")
-for a_, b_, ws, big in CAPS: print(f"  {a_:6.2f}-{b_:6.2f} {'BIG ' if big else ''}{' '.join(x for _, x in ws)}")
+if CAP_MODE != 'none':
+    for a_, b_, ws, big in CAPS: print(f"  {a_:6.2f}-{b_:6.2f} {'BIG ' if big else ''}{' '.join(x for _, x in ws)}")
+for it in (KIN.items if KIN else []):
+    print(f"  KIN {it['t0']:6.2f}-{it['t1']:6.2f} {it['side']:5} w{it['maxw']} y{it['y']} " + ' / '.join(' '.join(('*' if x['big'] else '') + x['t'] for x in ln) for ln in it['lines']))
+for p_ in (PAN.items if PAN else []): print(f"  PANEL {p_['t0']:6.2f}-{p_['t1']:6.2f} {p_.get('title')}")
 if '--audio' in sys.argv:
     build_audio(f'{wd}/{VID}.wav'); print('->', f'{wd}/{VID}.wav'); sys.exit()
 if '--dry' not in sys.argv:

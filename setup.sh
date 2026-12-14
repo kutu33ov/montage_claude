@@ -18,6 +18,8 @@ print('whisper model ok')
 from huggingface_hub import hf_hub_download
 hf_hub_download('opencv/face_detection_yunet', 'face_detection_yunet_2023mar.onnx', local_dir='models/yunet')
 print('yunet ok')
+hf_hub_download('Xenova/modnet', 'onnx/model.onnx', local_dir='models/modnet')   # person matte: text behind the speaker
+print('modnet ok')
 PY
   echo "model download failed (try $try), retrying in $((try*10)) s"; sleep $((try*10))
 done

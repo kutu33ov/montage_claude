@@ -225,6 +225,17 @@ python3 scripts/make_long.py projects/<name>/long.json               # out/<id>.
   underscores; 1280px if 1920 is throttled) with pauses; `thumb.wikimedia.org` and odd widths are blocked/limited.
   Check the licence on the file page, label every picture (artist, «title», year), list the links for the description.
 - Deliverables also: `out/thumbnail.jpg` 1280×720 (face on the left, plates on the right, never over the face).
+- **Owner feedback on long1 (Dec 14 2026) — CURRENT long style**: typewriter plates over the video looked bad
+  («на чёрном фоне хорошо, в самом видосе нет»), NO picture inserts. Captions ONLY in key places (`cap.mode: "none"`
+  + `kinetic`, ~1 per 40–60 s): words fly in when spoken, one HUGE word + small ones (Inter Black/ExtraBold,
+  uppercase, red `accent` on a punchline), placed BEHIND him (MODNet matte, `models/modnet`, also pastes the chair
+  over the text) left/right; `maxw`/`y` are measured from the matte so a big word never hides behind him/the chair
+  (`side: "auto"` picks the side with room). Rare info `panels` like his reference (dark frosted glass, red-dot label,
+  big title, numbered rows with red pills, red footer + progress line), e.g. «это не лень» growing by one reason each time.
+- `keep_pauses` [[a, b]] — his own comic timing (the cat insert) is not pause-cut.
+- Dirty / dusty desk on a tripod shot: `scripts/cleanplate.py build src work/clean --ranges … --poly …` (median plate,
+  specks removed) + `"cleanplate": {"dir", "ranges"}` — only where the desk is visible, hands untouched.
+- Speed: ~3× realtime per output second + ~3 min audio for 8 min; `--keep-audio` reuses the sound for previews.
 
 ## Assets
 `assets/sfx`, `assets/music`, `assets/luts`, `assets/overlays`, `assets/images` — owner's effect packs
