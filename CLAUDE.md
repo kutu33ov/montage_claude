@@ -186,6 +186,18 @@ on every cut. All bundled sounds/music/LUTs are synthesised by `gen_sfx.py` / `g
 - For every short give a title (+ one alternative). Offer descriptions/hashtags.
 - Remind that the container is temporary — the owner downloads the files.
 
+## LONG VIDEOS (YouTube 16:9) — separate chat, owner Dec 14 2026
+Same standards as shorts (last take only, no repeats, silence cuts + word guard, mono voice in the centre,
+−14 LUFS, smooth start, one render queue, decode-check, send as soon as ready, remind that the container is temporary).
+Differences — ASK the owner at the start of every new long video (AskUserQuestion, recommendation first):
+format (16:9 1920×1080 / 4K as shot, or vertical source → 16:9 with blurred sides), how tightly to cut pauses
+(long videos: calmer, keep breathing room), subtitles burnt in or not (default: none, offer an .srt for YouTube),
+music (very quiet or none), accents (typewriter / charts / inserts — fewer than in shorts), retouch (default none).
+Deliverables: the edited video, a YouTube thumbnail 1280×720 (same light cover style, text never over the face,
+eyes into the camera), title + alternative, description with chapter timecodes (00:00 …) taken from the
+transcript, and suggested shorts moments from the same video. Long renders: render in parts only if needed,
+watch memory/disk, never two queues at once.
+
 ## Assets
 `assets/sfx`, `assets/music`, `assets/luts`, `assets/overlays`, `assets/images` — owner's effect packs
 (whooshes, pops, music beds, .cube LUTs for `ffmpeg lut3d`, overlays with alpha, memes/logos). Use them when present.
