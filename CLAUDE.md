@@ -198,6 +198,34 @@ eyes into the camera), title + alternative, description with chapter timecodes (
 transcript, and suggested shorts moments from the same video. Long renders: render in parts only if needed,
 watch memory/disk, never two queues at once.
 
+### Long-video pipeline (16:9) — `scripts/prep_long.py` + `scripts/make_long.py` (Dec 14 2026)
+```
+python3 scripts/prep_long.py projects/<name> raw/A.MOV raw/B.MOV::night raw/C.MOV::warm   # normalise, join, transcript…
+python3 scripts/make_long.py projects/<name>/long.json --dry          # prints the caption text: READ it
+python3 scripts/make_long.py projects/<name>/long.json --preview 0:20 # quick look; --audio = sound only
+python3 scripts/make_long.py projects/<name>/long.json               # out/<id>.mp4
+```
+- Several clips are joined in order into one `src.mp4` (1920×1080, 60 fps, per-clip prefilter `::night` / `::warm` / chain);
+  `clips.json` = where each clip sits. Then the usual prep (transcript, silences, faces).
+- Owner's reference style (Dec 14 2026, documentary essay, cuts every ~3 s): talking head with two framings
+  (`zoom` 1.22 toggles on real cuts, wide again at every new clip) + slow `drift`; documentary inserts on black:
+  `title` (cold open: text typed over a picture with a cursor), `broll` (picture with slow push-in + source label
+  bottom-right), `cards` (a sentence he says, typed word by word in sync with his voice — no captions meanwhile).
+  Typewriter look everywhere: JetBrains Mono, black text on white plates; soft clicks on typing (`click_db` −20).
+- Captions EVERYWHERE (owner: «везде должны быть субтитры, можно не по центру, крупно, красиво»): word-by-word
+  plates growing at the lower left (`cap.size` 58), never across a sentence end, a lone last word pulls its
+  neighbour along; `cap.big` phrases = large centred plate (e.g. the punchline «я ничего не делаю»).
+- Whisper often stretches a word over a pause («я» 43.63–44.55 with silence 43.70–44.45): make_long moves the word
+  edge out of a long pause, so captions are on time and the pause is cut. Start a part AFTER such a ghost word.
+- Voice chain (owner asked for compression): high-pass 80 Hz, afftdn 8, compressor 3:1 (−24 dB), de-esser,
+  final loudnorm on the whole mix (clicks/music included) → −14 LUFS, L == R.
+- B-roll = PUBLIC DOMAIN only (owner chose it): Wikimedia Commons + NASA (hosts allowed in the environment). The
+  Commons API rate-limits hard (429): fetch metadata once, download STANDARD thumbnails
+  (`upload.wikimedia.org/wikipedia/commons/thumb/<h0>/<h0h1>/<Name>/1920px-<Name>`, h = md5 of the name with
+  underscores; 1280px if 1920 is throttled) with pauses; `thumb.wikimedia.org` and odd widths are blocked/limited.
+  Check the licence on the file page, label every picture (artist, «title», year), list the links for the description.
+- Deliverables also: `out/thumbnail.jpg` 1280×720 (face on the left, plates on the right, never over the face).
+
 ## Assets
 `assets/sfx`, `assets/music`, `assets/luts`, `assets/overlays`, `assets/images` — owner's effect packs
 (whooshes, pops, music beds, .cube LUTs for `ffmpeg lut3d`, overlays with alpha, memes/logos). Use them when present.
