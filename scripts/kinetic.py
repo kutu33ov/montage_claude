@@ -25,12 +25,13 @@ F_SERIF = '/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf'
 # colour / font theme. 'default' = white + red (long2). 'noir' (owner, Dec 15 2026: «в более сером стиле нуарном»):
 # grey tones, classic serif for the big words (old film title cards), light accent instead of red, film grain on text.
 TH = dict(text=(255, 255, 255), small=(255, 255, 255), accent=RED, pill=RED, dot=RED, footer=RED, title=(255, 255, 255),
-          big_font=F_BLACK, small_font=F_XB, sub=(255, 255, 255), sub_new=RED, grain=0, glow=0)
+          big_font=F_BLACK, small_font=F_XB, sub=(255, 255, 255), sub_new=RED, grain=0, glow=0, shadow=0.45, edge=0)
 def set_theme(name):
     if name == 'noir':
-        TH.update(text=(208, 208, 204), small=(150, 150, 148), accent=(248, 248, 244), pill=(70, 70, 74), dot=(205, 205, 205),
-                  footer=(165, 165, 162), title=(222, 222, 218), big_font=F_SERIF, small_font=F_SB, sub=(200, 200, 196),
-                  sub_new=(255, 255, 255), grain=22, glow=1)
+        # (Dec 15: «текст сливается с фоном» on grey sky / snow -> lighter greys + dense dark shadow + tight dark edge)
+        TH.update(text=(232, 232, 228), small=(212, 212, 208), accent=(255, 255, 252), pill=(70, 70, 74), dot=(205, 205, 205),
+                  footer=(185, 185, 182), title=(232, 232, 228), big_font=F_SERIF, small_font=F_SB, sub=(225, 225, 221),
+                  sub_new=(255, 255, 255), grain=16, glow=1, shadow=0.9, edge=1)
 _fc = {}
 def font(p, s):
     if (p, s) not in _fc: _fc[(p, s)] = ImageFont.truetype(p, s)
@@ -155,11 +156,14 @@ class Kinetic:
                     tile = tile.resize((max(1, int(tile.width * s)), max(1, int(tile.height * s))), Image.BICUBIC)
                     cx_, cy_ = bx + tw / 2, y0 + r['y'] + r['h'] / 2 + dy
                     layer.alpha_composite(tile, (int(cx_ - tile.width / 2), int(cy_ - tile.height / 2)))
-                    ds.text((bx + dx, y0 + r['y'] + dy + 4), tk['t'], font=r['f'], fill=(0, 0, 0, int(a * 0.35)))
+                    ds.text((bx + dx, y0 + r['y'] + dy + 4), tk['t'], font=r['f'], fill=(0, 0, 0, int(a * min(1, TH['shadow'] * 0.8))))
                 else:
                     d.text((bx + dx, y0 + r['y'] + dy), tk['t'], font=r['f'], fill=col + (a,))
-                    ds.text((bx + dx, y0 + r['y'] + dy + 4), tk['t'], font=r['f'], fill=(0, 0, 0, int(a * 0.45)))
-        shadow = shadow.filter(ImageFilter.GaussianBlur(10))
+                    ds.text((bx + dx, y0 + r['y'] + dy + 4), tk['t'], font=r['f'], fill=(0, 0, 0, int(a * TH['shadow'])))
+        sh_tight = shadow.filter(ImageFilter.GaussianBlur(3)) if TH['edge'] else None
+        shadow = shadow.filter(ImageFilter.GaussianBlur(12 if TH['edge'] else 10))
+        if sh_tight is not None:      # dark edge right around the letters: readable on snow / grey sky
+            shadow.alpha_composite(sh_tight); shadow.alpha_composite(sh_tight)
         if TH['glow']:   # noir: faint light bloom around the letters
             gl = layer.filter(ImageFilter.GaussianBlur(14)); ga = np.array(gl); ga[:, :, 3] = (ga[:, :, 3] * 0.35).astype(np.uint8)
             shadow.alpha_composite(Image.fromarray(ga))
@@ -307,8 +311,8 @@ class Subs:
                 col = TH['sub_new'] if (t - tw) < 0.25 and i == len(shown) - 1 else TH['sub']
                 al = int(255 * max(0.3, p) * fade)
                 yy = 14 + (1 - p) * 10
-                ds.text((x + 2, yy + 4), w, font=f, fill=(0, 0, 0, int(al * 0.8)))
+                ds.text((x + 2, yy + 4), w, font=f, fill=(0, 0, 0, int(al * (0.95 if TH['edge'] else 0.8))))
                 d.text((x, yy), w, font=f, fill=col + (al,))
             x += ww
-        sh = sh.filter(ImageFilter.GaussianBlur(6)); sh.alpha_composite(lay)
+        sh = sh.filter(ImageFilter.GaussianBlur(6)); sh.alpha_composite(sh) if TH['edge'] else None; sh.alpha_composite(lay)
         return over(frame, np.array(sh), 0, int(self.y - 14))
