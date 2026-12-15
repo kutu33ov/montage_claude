@@ -403,8 +403,39 @@ if KIN is not None:
             if tr_ is not None:
                 KIN.tracks[id(it)] = tr_
                 print(f"  track {it['t0']:.2f}: head moves x {tr_[2].min():.0f}..{tr_[2].max():.0f}, y {tr_[3].min():.0f}..{tr_[3].max():.0f}")
-from kinetic import Label, Subs
+from kinetic import Label, Subs, Typer
 def _out_ranges(rs): return [(src2out(a), src2out(b)) for a, b in rs]
+# scene changes (source cut list) -> every block is GONE before the picture changes (owner, Dec 15 2026)
+CUTS = []
+if C.get('scene_cuts'):
+    for x in (float(v) for v in open(C['scene_cuts'])):
+        if any(s_ + 0.02 < x < e_ - 0.02 for s_, e_ in keeps): CUTS.append(src2out(x))
+    for s_, e_ in keeps[1:]: pass
+def _next_cut(t): return next((c_ for c_ in CUTS if c_ > t + 0.05), 1e9)
+def _prev_cut(t): return max((c_ for c_ in CUTS if c_ <= t), default=-1e9)
+if CUTS and KIN is not None:
+    for it in KIN.items:
+        nc = _next_cut(it['t0'])
+        if it['t1'] + 0.25 > nc - 0.03:
+            it['t1'] = nc - 0.28
+            print(f"  KIN {it['t0']:.2f}: ends before the cut at {nc:.2f}")
+if CUTS and PAN is not None:
+    keep_ = []
+    for p_ in PAN.items:
+        pc = _next_cut(p_['t0'] - 0.06)
+        if pc - p_['t0'] < 0.6: p_['t0'] = pc + 0.05            # starts right before a cut -> start in the new scene
+        nc = _next_cut(p_['t0'])
+        if p_['t1'] > nc - 0.02: p_['t1'] = nc - 0.02
+        if p_['t1'] - p_['t0'] >= 1.5: keep_.append(p_)
+        else: print(f"  PANEL {p_.get('title')} dropped: no room between cuts")
+    PAN.items = keep_
+TY = None
+if C.get('typer'):
+    _items = []
+    for a_, b_, text in json.load(open(C['typer']['text'])):
+        wt = [src2out(w['s']) for w in ALL if a_ - 0.05 <= w['s'] <= b_]
+        _items.append((src2out(a_), src2out(b_), text, wt))
+    TY = Typer(_items, _out_ranges(C['typer']['ranges']), W, H, size=C['typer'].get('size', 36))
 # clean bottom subtitles only on the on-location footage (owner, Dec 15 2026)
 SUBR = _out_ranges(C.get('subs', {}).get('ranges', []))
 SUBS = Subs([(a, b, ws) for a, b, ws, big in CAPS if any(x - 0.05 <= (a + b) / 2 < y for x, y in SUBR)], W, H,
@@ -414,6 +445,7 @@ def caption(frame, t):
     if KIN is not None: frame = KIN(frame, t)          # kinetic words go BEHIND the speaker, panels on top
     if PAN is not None: frame = PAN(frame, t)
     if SUBS is not None: frame = SUBS(frame, t)
+    if TY is not None: frame = TY(frame, t)
     if LAB is not None: frame = LAB(frame, t)
     if CAP_MODE == 'none' or (KIN is not None and KIN.active(t)): return frame
     if any(a <= t < b for a, b in NOCAP): return frame

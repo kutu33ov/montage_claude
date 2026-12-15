@@ -248,6 +248,13 @@ python3 scripts/make_long.py projects/<name>/long.json               # out/<id>.
   frame edge («картинка криво стоит»). Sensitive picture: `blur_boxes` [{from, to (source), box [x,y,w,h], sigma 5,
   icon "ban"}] = light blur + red «prohibited» sign; find the box/frames by frame differencing, kinetic text placed
   under it with explicit side/margin/maxw/y.
+- long3 feedback (Dec 15 2026): «субтитры лагают, вставки текста лагают» → NO subtitles on archival; instead `typer`
+  {text: cleaned sentences [[src_a, src_b, "грамматически чистый текст"]], ranges} = small mono text typed in the
+  middle on a fixed dark plate, in sync with the voice, gone before the archival range ends. Write the text yourself
+  from the audio: no stutters/repeats, proper punctuation. Matte has NO temporal blending (it trailed the head).
+  «блоки должны исчезнуть до того как картинка поменяется»: `scene_cuts` (work/cuts.txt from scene detection 0.25)
+  → every kinetic/panel block ends (exit animation included) before the next scene change; a panel starting right
+  before a cut moves into the new scene. No kinetic/panels on archival parts.
 - `keep_pauses` [[a, b]] — his own comic timing (the cat insert) is not pause-cut.
 - Dirty / dusty desk on a tripod shot: `scripts/cleanplate.py build src work/clean --ranges … --poly …` (median plate,
   specks removed) + `"cleanplate": {"dir", "ranges"}` — only where the desk is visible, hands untouched.

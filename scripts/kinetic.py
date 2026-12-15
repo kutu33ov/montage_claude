@@ -61,7 +61,7 @@ class Matte:
         h, w = bgr.shape[:2]; mw = 512; mh = int(round(512 * h / w / 32)) * 32
         x = cv2.resize(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), (mw, mh), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
         m = self.s.run(None, {self.s.get_inputs()[0].name: ((x - 0.5) / 0.5).transpose(2, 0, 1)[None]})[0][0, 0]
-        if self.prev is not None and self.prev.shape == m.shape: m = 0.6 * m + 0.4 * self.prev   # calmer edges
+        # no temporal blending: it made the cut-out edge trail one frame behind his head («лагает»)
         self.prev = m
         m = cv2.GaussianBlur(m, (0, 0), 0.8)
         return np.clip(cv2.resize(m, (w, h), interpolation=cv2.INTER_LINEAR), 0, 1)
@@ -328,3 +328,73 @@ class Subs:
             x += ww
         sh = sh.filter(ImageFilter.GaussianBlur(6)); sh.alpha_composite(sh) if TH['edge'] else None; sh.alpha_composite(lay)
         return over(frame, np.array(sh), 0, int(self.y - 14))
+
+
+class Typer:
+    """Text typed in the middle of the screen (owner, Dec 15 2026: instead of subtitles on the archival inserts —
+    «будто текст печатается на экране маленьким шрифтом посередине», cleaned grammatical text, not the stutters).
+    items: [(t_start, t_end, text, [word output times])]; shown only inside `ranges` (output time) and gone before
+    a range ends (the picture changes)."""
+    def __init__(self, items, ranges, W, H, size=36, maxw=1080):
+        self.items, self.ranges, self.W, self.H, self.size, self.maxw = items, ranges, W, H, size, maxw
+        self.f = font(os.path.join('/usr/share/fonts/truetype/jetbrains-mono', 'JetBrainsMono-Medium.ttf'), size)
+        self._wrap = {}
+    def chars(self, it, t):
+        a, b, text, wt = it
+        L = len(text)
+        if t >= b: return L
+        if not wt or t <= wt[0]: return 0
+        n = len(wt); k = max(i for i in range(n) if wt[i] <= t)
+        nxt = wt[k + 1] if k + 1 < n else b
+        f = (k + min(1.0, (t - wt[k]) / max(nxt - wt[k], 1e-3))) / n
+        return int(round(min(1.0, f) * L))
+    def lines(self, text):
+        if text not in self._wrap:
+            d = ImageDraw.Draw(Image.new('L', (1, 1))); out, cur = [], ''
+            for w in text.split():
+                tt = (cur + ' ' + w).strip()
+                if d.textlength(tt, font=self.f) > self.maxw and cur: out.append(cur); cur = w
+                else: cur = tt
+            if cur: out.append(cur)
+            self._wrap[text] = out
+        return self._wrap[text]
+    def __call__(self, frame, t):
+        rg = next(((x, y) for x, y in self.ranges if x <= t < y), None)
+        if rg is None: return frame
+        cand = [it for it in self.items if it[0] - 0.05 <= t]
+        if not cand: return frame
+        it = cand[-1]
+        nxt = next((i for i in self.items if i[0] > it[0]), None)
+        if t > it[1] + 2.5 and (nxt is None or True): return frame          # long pause: the text has gone
+        vis = min(1.0, (rg[1] - 0.05 - t) / 0.25)                            # gone BEFORE the picture changes
+        vis = min(vis, (t - rg[0]) / 0.15 + (1 if it[0] < rg[0] else 0))
+        if vis <= 0: return frame
+        n = self.chars(it, t); text = it[2]
+        full = self.lines(text)
+        # reveal n characters over the wrapped lines (layout fixed -> lines never jump)
+        shown, left = [], n
+        for ln in full:
+            shown.append(ln[:max(0, left)]); left -= len(ln) + 1
+        lay = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+        sh = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 0)); ds = ImageDraw.Draw(sh)
+        asc, desc = self.f.getmetrics(); lh = int((asc + desc) * 1.45)
+        y = self.H / 2 - lh * len(full) / 2
+        col = TH['sub'] if TH.get('edge') else (235, 235, 235)
+        # fixed dark plate under the whole sentence (readable on bright sand / sky; never resizes while typing)
+        bw_ = max(d.textlength(ln, font=self.f) for ln in full)
+        pb = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 0))
+        ImageDraw.Draw(pb).rounded_rectangle([(self.W - bw_) / 2 - 34, y - 22, (self.W + bw_) / 2 + 34, y + lh * len(full) - lh + asc + desc + 22],
+                                            radius=14, fill=(8, 8, 10, 150))
+        sh.alpha_composite(pb.filter(ImageFilter.GaussianBlur(2)))
+        last = max((i for i, s_ in enumerate(shown) if s_), default=0)
+        for i, (ln, s_) in enumerate(zip(full, shown)):
+            x = (self.W - d.textlength(ln, font=self.f)) / 2        # each line centred by its FULL width: no shifting
+            if s_:
+                ds.text((x + 2, y + 3), s_, font=self.f, fill=(0, 0, 0, 230)); d.text((x, y), s_, font=self.f, fill=col + (255,))
+            if i == last and (n < len(text) or int(t * 2.2) % 2 == 0):
+                cx = x + d.textlength(s_, font=self.f) + 3
+                d.rectangle([cx, y + 4, cx + self.size * 0.5, y + asc + 2], fill=col + (220,))
+            y += lh
+        sh.alpha_composite(lay)
+        a = np.array(sh); a[:, :, 3] = (a[:, :, 3] * max(0.0, min(1.0, vis))).astype(np.uint8)
+        return over(frame, a)
