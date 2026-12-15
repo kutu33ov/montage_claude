@@ -244,6 +244,10 @@ python3 scripts/make_long.py projects/<name>/long.json               # out/<id>.
   invent dates — ask him). `level` {target −18}: every sentence levelled before the compressor («звук везде должен
   звучать одинаково»: selfies −14 vs studio −19…−25 → all −13.3…−14.9). `theme: "noir"` (grey tones, serif big words,
   light accent, film grain on text) — owner asked for it. His own pacing on archival parts stays (`keep_pauses`).
+- His own edit already composed (insets, maps): `zoom` 1.0 + `drift` 0 — the punch-in cut his inset photo at the
+  frame edge («картинка криво стоит»). Sensitive picture: `blur_boxes` [{from, to (source), box [x,y,w,h], sigma 5,
+  icon "ban"}] = light blur + red «prohibited» sign; find the box/frames by frame differencing, kinetic text placed
+  under it with explicit side/margin/maxw/y.
 - `keep_pauses` [[a, b]] — his own comic timing (the cat insert) is not pause-cut.
 - Dirty / dusty desk on a tripod shot: `scripts/cleanplate.py build src work/clean --ranges … --poly …` (median plate,
   specks removed) + `"cleanplate": {"dir", "ranges"}` — only where the desk is visible, hands untouched.

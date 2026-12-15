@@ -446,6 +446,37 @@ def build_audio(path):
 
 # ---------------- render ----------------
 CP = None
+# sensitive picture inside his edit (owner, Dec 15 2026: photo of the bodies) -> light blur + a «prohibited» sign
+BB = C.get('blur_boxes', [])
+_ban = {}
+def _ban_icon(d):
+    if d not in _ban:
+        from PIL import Image, ImageDraw, ImageFilter
+        S = 4; R = d * S // 2; im = Image.new('RGBA', (d * S + 40 * S, d * S + 40 * S), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im); c = im.width // 2; th = max(6, d // 9) * S
+        sh = Image.new('RGBA', im.size, (0, 0, 0, 0)); ds = ImageDraw.Draw(sh)
+        ds.ellipse([c - R, c - R + 6 * S, c + R, c + R + 6 * S], outline=(0, 0, 0, 150), width=th)
+        sh = sh.filter(ImageFilter.GaussianBlur(8 * S))
+        dr.ellipse([c - R, c - R, c + R, c + R], fill=(0, 0, 0, 70), outline=(196, 36, 40, 255), width=th)
+        import math
+        k_ = (R - th / 2) / math.sqrt(2)
+        dr.line([c - k_, c - k_, c + k_, c + k_], fill=(196, 36, 40, 255), width=th)
+        sh.alpha_composite(im)
+        _ban[d] = np.array(sh.resize((im.width // S, im.height // S), Image.LANCZOS))
+    return _ban[d]
+def blur_boxes(fr, t_src):
+    for b in BB:
+        if not (b['from'] <= t_src <= b['to']): continue
+        x, y, w, h = b['box']
+        fr = fr.copy()
+        fr[y:y + h, x:x + w] = cv2.GaussianBlur(fr[y:y + h, x:x + w], (0, 0), b.get('sigma', 5))
+        if b.get('icon', 'ban') == 'ban':
+            ic = _ban_icon(int(min(w, h) * b.get('icon_size', 0.5)))
+            ih, iw = ic.shape[:2]; ox, oy = x + (w - iw) // 2, y + (h - ih) // 2
+            a = ic[:, :, 3:4].astype(np.float32) / 255
+            roi = fr[oy:oy + ih, ox:ox + iw].astype(np.float32)
+            fr[oy:oy + ih, ox:ox + iw] = (roi * (1 - a) + ic[:, :, 2::-1].astype(np.float32) * a).astype(np.uint8)
+    return fr
 if C.get('cleanplate'):
     from cleanplate import CleanPlate
     CP = CleanPlate(C['cleanplate']['dir'], C['cleanplate']['ranges'])
@@ -478,6 +509,7 @@ def render(a=0.0, b=None):
             if len(buf) == fsz:
                 last = np.frombuffer(buf, np.uint8).reshape(H, W, 3)
                 if CP is not None: last = CP(last, ss + k / FPS)     # dusty desk -> clean plate
+                if BB: last = blur_boxes(last, ss + k / FPS)
             if last is None: continue
             zz = z * (1 + DRIFT * (k0 + k) / segn)
             x, y, w_, h_ = box(zz, cx, cy, fw)
