@@ -255,6 +255,10 @@ python3 scripts/make_long.py projects/<name>/long.json               # out/<id>.
   «блоки должны исчезнуть до того как картинка поменяется»: `scene_cuts` (work/cuts.txt from scene detection 0.25)
   → every kinetic/panel block ends (exit animation included) before the next scene change; a panel starting right
   before a cut moves into the new scene. No kinetic/panels on archival parts.
+- Shorts with archival / on-location footage (owner, Dec 15 2026: «чтобы было видно хорошо что происходит, можно
+  обрезать и показать больше»): `fit_ranges` (source) in make_short → the whole 4:3 centre of the frame at the reel's
+  full width over a dark blurred copy (captions sit on the blur below); his talking parts keep the face crop.
+  `blur_boxes` work in shorts too. Music: the owner's track via `music.file` (Myuu «Metamorphosis», −24 dB, ducked).
 - `keep_pauses` [[a, b]] — his own comic timing (the cat insert) is not pause-cut.
 - Dirty / dusty desk on a tripod shot: `scripts/cleanplate.py build src work/clean --ranges … --poly …` (median plate,
   specks removed) + `"cleanplate": {"dir", "ranges"}` — only where the desk is visible, hands untouched.

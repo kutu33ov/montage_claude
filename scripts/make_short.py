@@ -316,6 +316,20 @@ def render():
         '-maxrate', G.get('maxrate', '25M'), '-bufsize', G.get('bufsize', '50M'),   # noisy 60fps footage blew up to 60+ Mbps
         '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', out], stdin=subprocess.PIPE)
     fsz = cw * SRC_H * 3
+    ffull = SRC_W * SRC_H * 3
+    FIT = [tuple(r) for r in sh.get('fit_ranges', G.get('fit_ranges', []))]
+    FX0 = (SRC_W - SRC_H * 4 // 3) // 2
+    def fit_frame(full):
+        """whole 4:3 centre of the frame, full width of the reel, over a dark blurred copy of itself"""
+        src43 = full[:, FX0:SRC_W - FX0]
+        fh = int(OUT_W * src43.shape[0] / src43.shape[1])
+        fg = cv2.resize(src43, (OUT_W, fh), interpolation=cv2.INTER_AREA)
+        bgc = full[:, (SRC_W - cw) // 2:(SRC_W + cw) // 2]
+        bg = cv2.resize(cv2.GaussianBlur(cv2.resize(bgc, (OUT_W // 6, OUT_H // 6)), (0, 0), 6), (OUT_W, OUT_H))
+        bg = (bg * 0.5).astype(np.uint8)
+        y0 = (OUT_H - fh) // 2 - 80
+        bg[y0:y0 + fh] = fg
+        return bg
     acc, box, written = 0.0, None, 0
     first, XF = None, sh.get('loop_xfade', G.get('loop_xfade', 0.0))   # owner prefers a hard loop cut (no dissolve)
     n_total = round(total * FPS)
@@ -327,20 +341,30 @@ def render():
             if len(ff):
                 f = ff; cx = float(np.median(ff[:, 1])) + sh.get('x_shift', 0); cy = float(np.median(ff[:, 2]))
                 bx = int(min(max(cx - cw / 2, 0), SRC_W - cw))
+        # FULL frames are read: the face crop is cut here, and «fit» parts (archival / on-location footage, owner
+        # Dec 15 2026: «чтобы было видно хорошо что происходит, можно обрезать и показать больше») show the whole
+        # 4:3 centre of the frame over a blurred copy of itself instead of a tight 9:16 crop.
         rd = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{s:.3f}', '-t', f'{e - s:.3f}', '-i', SRC, '-an', '-frames:v', str(n),
-            '-vf', (G['prefilter'] + ',' if G.get('prefilter') else '') + f'fps={FPS},crop={cw}:{SRC_H}:{bx}:0,scale=in_color_matrix=bt709:in_range=tv', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE)
+            '-vf', (G['prefilter'] + ',' if G.get('prefilter') else '') + f'fps={FPS},scale=in_color_matrix=bt709:in_range=tv', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE)
         zx, zy, zw, zh = zoom_box(z)
         rt.pgray = None   # no optical flow across a jump cut
         last = None
         for k in range(n):
-            buf = rd.stdout.read(fsz)
-            if len(buf) == fsz:
-                fr = np.frombuffer(buf, np.uint8).reshape(SRC_H, cw, 3).copy()
-                for bb_ in G.get('blur_boxes', []) + sh.get('blur_boxes', []):   # sensitive picture: blur (+ ban sign)
+            buf = rd.stdout.read(ffull)
+            if len(buf) == ffull:
+                full = np.frombuffer(buf, np.uint8).reshape(SRC_H, SRC_W, 3).copy()
+                for bb_ in G.get('blur_boxes', []) + sh.get('blur_boxes', []):   # sensitive picture: blur
                     if bb_['from'] <= s + k / FPS <= bb_['to']:
-                        x_, y_, w_, h_ = bb_['box']; xa, xb = max(x_ - bx, 0), min(x_ + w_ - bx, cw)
-                        if xb > xa:
-                            fr[y_:y_ + h_, xa:xb] = cv2.GaussianBlur(fr[y_:y_ + h_, xa:xb], (0, 0), bb_.get('sigma', 5) * 1.6)
+                        x_, y_, w_, h_ = bb_['box']
+                        full[y_:y_ + h_, x_:x_ + w_] = cv2.GaussianBlur(full[y_:y_ + h_, x_:x_ + w_], (0, 0), bb_.get('sigma', 5) * 1.6)
+                if any(a_ <= s + k / FPS < b_ for a_, b_ in FIT):
+                    last = fit_frame(full); continue_fit = True
+                else:
+                    continue_fit = False
+                fr = full[:, bx:bx + cw].copy()
+            if len(buf) == ffull and continue_fit:
+                pass
+            elif len(buf) == ffull:
                 if G.get('skin', True):
                     fr = rt(fr)          # tracked every frame, corrections fade out slowly (skin.Retoucher)
                 if pfx is not None:
