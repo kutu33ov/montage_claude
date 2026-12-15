@@ -304,7 +304,8 @@ for gi, (g, big) in enumerate(groups):
 _capcache = {}
 CAP_MODE = CAP.get('mode', 'all')   # 'all' = every word (first long video) | 'none' = only kinetic moments
 sys.path.insert(0, HERE)
-from kinetic import Kinetic, Panel
+from kinetic import Kinetic, Panel, set_theme
+set_theme(C.get('theme', 'default'))
 def _room(it):
     """free width beside the speaker AND his chair (the matte cuts them out together) in the block's band, over the
     WHOLE phrase (start / middle / end: he moves, the framing punches in) -> a big word never hides behind him"""
@@ -348,9 +349,18 @@ for it in C.get('kinetic', []):
         it.setdefault('maxw', _room(it))
 KIN = Kinetic(C.get('kinetic', []), words, src2out, W, H) if C.get('kinetic') else None
 PAN = Panel(C.get('panels', []), anchor_out, W, H) if C.get('panels') else None
+from kinetic import Label, Subs
+def _out_ranges(rs): return [(src2out(a), src2out(b)) for a, b in rs]
+# clean bottom subtitles only on the on-location footage (owner, Dec 15 2026)
+SUBR = _out_ranges(C.get('subs', {}).get('ranges', []))
+SUBS = Subs([(a, b, ws) for a, b, ws, big in CAPS if any(x - 0.05 <= (a + b) / 2 < y for x, y in SUBR)], W, H,
+            size=C.get('subs', {}).get('size', 54)) if SUBR else None
+LAB = Label([dict(l, **{'from': src2out(l['from']), 'to': src2out(l['to'])}) for l in C.get('labels', [])], W, H) if C.get('labels') else None
 def caption(frame, t):
     if KIN is not None: frame = KIN(frame, t)          # kinetic words go BEHIND the speaker, panels on top
     if PAN is not None: frame = PAN(frame, t)
+    if SUBS is not None: frame = SUBS(frame, t)
+    if LAB is not None: frame = LAB(frame, t)
     if CAP_MODE == 'none' or (KIN is not None and KIN.active(t)): return frame
     if any(a <= t < b for a, b in NOCAP): return frame
     for a, b, ws, big in CAPS:
@@ -380,12 +390,37 @@ def build_audio(path):
     if V.get('denoise', 8): chain.append(f"afftdn=nr={V.get('denoise', 8)}:nf=-42:tn=1")
     if V.get('comp', True):
         chain += ['acompressor=threshold=-24dB:ratio=3:attack=6:release=140:knee=4:makeup=4', 'deesser=i=0.35:f=0.55']
+    # level every SENTENCE to the same loudness before the compressor (owner, Dec 15 2026: «звук везде должен
+    # звучать одинаково» — phone selfies −14, studio lav −19…−25 LUFS). Gaps without speech keep their own level.
+    lv = C.get('level')
+    segs = []
+    if lv:
+        tgt = lv.get('target', -18.0); mx = lv.get('max_gain', 10.0)
+        for seg in tr:
+            a_, b_ = seg['words'][0]['s'], seg['words'][-1]['e']
+            if b_ - a_ < 0.4: continue
+            o = subprocess.run(['ffmpeg', '-hide_banner', '-ss', f'{a_:.2f}', '-t', f'{b_ - a_:.2f}', '-i', SRC, '-af', f'{mono},ebur128',
+                                '-f', 'null', '-'], capture_output=True, text=True).stderr
+            m = re.findall(r'I:\s+(-?[\d.]+) LUFS', o)
+            if m and float(m[-1]) > -60: segs.append((a_, b_, max(-mx, min(mx, tgt - float(m[-1])))))
+        json.dump(segs, open(f'{wd}/{VID}.levels.json', 'w'))
+    def gain_at(t):
+        for a_, b_, g_ in segs:
+            if a_ - 0.6 <= t <= b_ + 0.8: return g_      # short pauses take the sentence's gain (no pumping)
+        return 0.0
     fl, lab = [], []
+    k = 0
     for i, (s, e, z, _) in enumerate(plan):
-        d = e - s; fa = min(0.015, d / 4)
-        fl.append(f"[0:a]{mono},atrim={s:.3f}:{e:.3f},asetpts=PTS-STARTPTS,afade=t=in:d={fa:.3f},afade=t=out:st={d - fa:.3f}:d={fa:.3f}[a{i}]")
-        lab.append(f'[a{i}]')
-    fl.append(f"{''.join(lab)}concat=n={len(plan)}:v=0:a=1,{','.join(chain)},afade=t=out:st={max(0, TOTAL - 0.4):.3f}:d=0.4,"
+        # split the piece where the sentence (= gain) changes; fades only on real cut edges
+        cuts = sorted({s, e} | {x for a_, b_, _g in segs for x in (a_ - 0.6, b_ + 0.8) if s < x < e})
+        for j, (u, v) in enumerate(zip(cuts, cuts[1:])):
+            if v - u < 0.01: continue
+            d = v - u; fa = min(0.015, d / 4); g = gain_at((u + v) / 2)
+            fin = f",afade=t=in:d={fa:.3f}" if j == 0 else ''
+            fout = f",afade=t=out:st={d - fa:.3f}:d={fa:.3f}" if v == e else ''
+            fl.append(f"[0:a]{mono},atrim={u:.3f}:{v:.3f},asetpts=PTS-STARTPTS,volume={g:.2f}dB{fin}{fout}[a{k}]")
+            lab.append(f'[a{k}]'); k += 1
+    fl.append(f"{''.join(lab)}concat=n={len(lab)}:v=0:a=1,{','.join(chain)},afade=t=out:st={max(0, TOTAL - 0.4):.3f}:d=0.4,"
               f"loudnorm=I=-14:TP=-1.5:LRA=9,aresample=48000[v]")
     inputs = ['-i', SRC]; last = '[v]'
     clicks = [] if C.get('click_db') is None else [t for t0, t1, k, o in OV if k == 'card' for t, _ in o['ws']] + \

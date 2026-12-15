@@ -238,6 +238,12 @@ python3 scripts/make_long.py projects/<name>/long.json               # out/<id>.
 - Shorts from a long video with clips from different shoots: `"per_part_crop": true` re-centres the 9:16 crop per
   piece (night selfie face is bigger and elsewhere). make_short now corrects the final mix to exactly −14 LUFS
   (one-pass loudnorm gave −12.4 on a 22 s short).
+- long3 (Dec 15 2026, Jonestown documentary, his own rough cut with archival footage): MORE kinetic text (~1 per
+  20–25 s on his talking parts), clean bottom `subs` ONLY on on-location/archival footage (`subs.ranges`), and a
+  `labels` plate bottom-right «ВИДЕО С МЕСТА СОБЫТИЙ» + place · month/year (never on his own walking selfies; never
+  invent dates — ask him). `level` {target −18}: every sentence levelled before the compressor («звук везде должен
+  звучать одинаково»: selfies −14 vs studio −19…−25 → all −13.3…−14.9). `theme: "noir"` (grey tones, serif big words,
+  light accent, film grain on text) — owner asked for it. His own pacing on archival parts stays (`keep_pauses`).
 - `keep_pauses` [[a, b]] — his own comic timing (the cat insert) is not pause-cut.
 - Dirty / dusty desk on a tripod shot: `scripts/cleanplate.py build src work/clean --ranges … --poly …` (median plate,
   specks removed) + `"cleanplate": {"dir", "ranges"}` — only where the desk is visible, hands untouched.

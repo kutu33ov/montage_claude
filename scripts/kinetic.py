@@ -21,6 +21,16 @@ F_BLACK = os.path.join(ROOT, 'assets/fonts/Inter-Black.otf')
 F_XB = os.path.join(ROOT, 'assets/fonts/Inter-ExtraBold.otf')
 F_SB = os.path.join(ROOT, 'assets/fonts/Inter-SemiBold.otf')
 RED = (235, 51, 64)
+F_SERIF = '/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf'
+# colour / font theme. 'default' = white + red (long2). 'noir' (owner, Dec 15 2026: «в более сером стиле нуарном»):
+# grey tones, classic serif for the big words (old film title cards), light accent instead of red, film grain on text.
+TH = dict(text=(255, 255, 255), small=(255, 255, 255), accent=RED, pill=RED, dot=RED, footer=RED, title=(255, 255, 255),
+          big_font=F_BLACK, small_font=F_XB, sub=(255, 255, 255), sub_new=RED, grain=0, glow=0)
+def set_theme(name):
+    if name == 'noir':
+        TH.update(text=(208, 208, 204), small=(150, 150, 148), accent=(248, 248, 244), pill=(70, 70, 74), dot=(205, 205, 205),
+                  footer=(165, 165, 162), title=(222, 222, 218), big_font=F_SERIF, small_font=F_SB, sub=(200, 200, 196),
+                  sub_new=(255, 255, 255), grain=22, glow=1)
 _fc = {}
 def font(p, s):
     if (p, s) not in _fc: _fc[(p, s)] = ImageFont.truetype(p, s)
@@ -95,15 +105,15 @@ class Kinetic:
         bigs = []
         for ln in it['lines']:
             if ln[0]['big']:
-                tw = d.textlength(' '.join(x['t'] for x in ln), font=font(F_BLACK, self.BIG))
+                tw = d.textlength(' '.join(x['t'] for x in ln), font=font(TH['big_font'], self.BIG))
                 bigs.append(int(self.BIG * min(1.0, maxw / tw)))
         small = min(self.SMALL, max(30, int(0.4 * min(bigs)))) if bigs else self.SMALL
         for ln in it['lines']:
             big = ln[0]['big']
             size = int(self.BIG * min(1.0, maxw / d.textlength(' '.join(x['t'] for x in ln), font=font(F_BLACK, self.BIG)))) if big else small
-            f = font(F_BLACK if big else F_XB, size)
+            f = font(TH['big_font'] if big else TH['small_font'], size)
             tw = d.textlength(' '.join(x['t'] for x in ln), font=f)
-            if tw > maxw: size = int(size * maxw / tw); f = font(F_BLACK if big else F_XB, size)
+            if tw > maxw: size = int(size * maxw / tw); f = font(TH['big_font'] if big else TH['small_font'], size)
             asc, desc = f.getmetrics(); lh = int((asc + desc) * (0.86 if big else 1.0))
             xs, x = [], 0
             for tk in ln:
@@ -137,7 +147,7 @@ class Kinetic:
                 # fly in: big words drop from above with overshoot, small words slide sideways
                 dx = 0 if r['big'] else (1 - sc) * (-60 if it['side'] == 'left' else 60)
                 dy = (1 - sc) * (-70 if r['big'] else 0)
-                col = RED if tk['red'] else (255, 255, 255)
+                col = TH['accent'] if tk['red'] else (TH['text'] if r['big'] else TH['small'])
                 if r['big'] and p < 1:   # scale-in for big words (draw onto its own tile)
                     s = 0.6 + 0.4 * min(sc, 1.08)
                     tile = Image.new('RGBA', (int(tw) + 40, r['h'] + 60), (0, 0, 0, 0))
@@ -150,8 +160,14 @@ class Kinetic:
                     d.text((bx + dx, y0 + r['y'] + dy), tk['t'], font=r['f'], fill=col + (a,))
                     ds.text((bx + dx, y0 + r['y'] + dy + 4), tk['t'], font=r['f'], fill=(0, 0, 0, int(a * 0.45)))
         shadow = shadow.filter(ImageFilter.GaussianBlur(10))
+        if TH['glow']:   # noir: faint light bloom around the letters
+            gl = layer.filter(ImageFilter.GaussianBlur(14)); ga = np.array(gl); ga[:, :, 3] = (ga[:, :, 3] * 0.35).astype(np.uint8)
+            shadow.alpha_composite(Image.fromarray(ga))
         shadow.alpha_composite(layer)
         lay = np.array(shadow)
+        if TH['grain']:  # film grain on the text only
+            n = np.random.randint(0, TH['grain'], lay.shape[:2], dtype=np.int16)
+            lay[:, :, :3] = np.clip(lay[:, :, :3].astype(np.int16) - n[:, :, None], 0, 255).astype(np.uint8)
         if it.get('behind', True) and self.matte is not None:
             m = self.matte(frame)
             m = np.clip((m - 0.3) / 0.25, 0, 1)    # hard edge: a letter is either behind him or fully visible (no ghost «П»)
@@ -174,14 +190,16 @@ class Panel:
     def card(self, p, t):
         W = p.get('w', 700); pad = 34
         label = p.get('label', '').upper(); title = p.get('title', '').upper(); footer = p.get('footer', '').upper()
-        fl, ft, fr, fp, ff = font(F_SB, 22), font(F_BLACK, 66), font(F_XB, 34), font(F_XB, 18), font(F_XB, 26)
+        fl, ft, fr, fp, ff = font(F_SB, 22), font(TH['big_font'], 66), font(F_XB, 34), font(F_XB, 18), font(F_XB, 26)
         rh = 84; hh = pad + 34 + 80 + 10 + rh * len(p['rows']) + (70 if footer else 20)
         im = Image.new('RGBA', (W, hh), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
         y = pad
         if label:
-            d.ellipse([pad, y + 8, pad + 10, y + 18], fill=RED + (255,))
+            d.ellipse([pad, y + 8, pad + 10, y + 18], fill=TH['dot'] + (255,))
             d.text((pad + 22, y), label, font=fl, fill=(205, 205, 210, 255), spacing=2); y += 34
-        d.text((pad, y), title, font=ft, fill=(255, 255, 255, 255)); y += 90
+        if d.textlength(title, font=ft) > W - 2 * pad:      # long title: shrink to the card width
+            ft = font(TH['big_font'], int(66 * (W - 2 * pad) / d.textlength(title, font=ft)))
+        d.text((pad, y + (66 - ft.size) // 2), title, font=ft, fill=TH['title'] + (255,)); y += 90
         for i, r in enumerate(p['rows']):
             rp = ease_out((t - r['t']) / 0.3)
             if rp <= 0: y += rh; continue
@@ -196,16 +214,16 @@ class Panel:
             d.text((pad + 70 + sx, yc - f_.size * 0.62), txt, font=f_, fill=(255, 255, 255, a))
             if tg:
                 x1 = W - pad; x0 = x1 - tw
-                d.rounded_rectangle([x0, yc - 19, x1, yc + 19], radius=19, fill=RED + (a,))
+                d.rounded_rectangle([x0, yc - 19, x1, yc + 19], radius=19, fill=TH['pill'] + (a,))
                 d.text((x0 + 18, yc - 11), tg, font=fp, fill=(255, 255, 255, a))
             y += rh
         d.line([pad, y, W - pad, y], fill=(255, 255, 255, 40), width=2)
         if footer:
-            y += 26; d.text((pad, y), footer, font=ff, fill=RED + (255,))
+            y += 26; d.text((pad, y), footer, font=ff, fill=TH['footer'] + (255,))
             fw = d.textlength(footer, font=ff) + 18
             prog = ease_out((t - p['t0'] - 0.6) / max(p['t1'] - p['t0'] - 1.2, 0.5))
             d.line([pad + fw, y + 16, pad + fw + 160, y + 16], fill=(255, 255, 255, 50), width=4)
-            d.line([pad + fw, y + 16, pad + fw + 160 * prog, y + 16], fill=RED + (255,), width=4)
+            d.line([pad + fw, y + 16, pad + fw + 160 * prog, y + 16], fill=TH['footer'] + (255,), width=4)
         return im
 
     def __call__(self, frame, t):
@@ -229,3 +247,68 @@ class Panel:
         frame[y0:y1, x0:x1] = (roi * (1 - m) + glass * m).astype(np.uint8)
         c = np.array(card); c[:, :, 3] = (c[:, :, 3] * vis).astype(np.uint8)
         return over(frame, c, x, y)
+
+
+class Label:
+    """«ВИДЕО С МЕСТА СОБЫТИЙ» plate, bottom-right (owner, Dec 15 2026): red REC dot, title, place · month year.
+    items: [{"from": out_t, "to": out_t, "title": "видео с места событий", "sub": "Джонстаун, Гайана · ноябрь 1978"}]"""
+    def __init__(self, items, W, H):
+        self.items, self.W, self.H, self._c = items, W, H, {}
+    def _card(self, it):
+        k = (it.get('title'), it.get('sub'))
+        if k in self._c: return self._c[k]
+        ft, fs = font(F_XB, 24), font(F_SB, 24)
+        d = ImageDraw.Draw(Image.new('L', (1, 1)))
+        title = it.get('title', 'видео с места событий').upper(); sub = it.get('sub', '')
+        tw = max(d.textlength(title, font=ft) + 34, d.textlength(sub, font=fs)) + 44
+        hh = 92 if sub else 58
+        im = Image.new('RGBA', (int(tw), hh), (0, 0, 0, 0)); dd = ImageDraw.Draw(im)
+        dd.rounded_rectangle([0, 0, im.width - 1, hh - 1], radius=14, fill=(14, 14, 16, 170))
+        dd.text((22 + 26, 16), title, font=ft, fill=(255, 255, 255, 255))
+        if sub: dd.text((22, 52), sub, font=fs, fill=(200, 200, 205, 255))
+        self._c[k] = im; return im
+    def __call__(self, frame, t):
+        it = next((i for i in self.items if i['from'] <= t < i['to']), None)
+        if it is None: return frame
+        vis = min(1.0, (t - it['from']) / 0.35, (it['to'] - t) / 0.35)
+        im = self._card(it).copy(); d = ImageDraw.Draw(im)
+        if int(t * 1.6) % 2 == 0 or t - it['from'] < 0.6:      # blinking REC dot
+            d.ellipse([22, 22, 36, 36], fill=TH['dot'] + (255,))
+        a = np.array(im); a[:, :, 3] = (a[:, :, 3] * max(0, vis)).astype(np.uint8)
+        x = self.W - 60 - im.width; y = self.H - 56 - im.height + int((1 - ease_out(vis)) * 16)
+        return over(frame, a, x, y)
+
+
+class Subs:
+    """Clean subtitles at the bottom (only on the on-location footage): words appear exactly when spoken,
+    white Inter ExtraBold with a soft shadow, the newest word pops in red for a moment."""
+    def __init__(self, groups, W, H, size=54, y=None, max_w=1100):
+        self.groups, self.W, self.H, self.size, self.max_w = groups, W, H, size, max_w
+        self.y = y if y is not None else H - 150
+    def __call__(self, frame, t):
+        g = next((g for g in self.groups if g[0] <= t < g[1]), None)
+        if g is None: return frame
+        a, b, ws = g
+        shown = [(tw, x) for tw, x in ws if tw <= t + 0.02] or ws[:1]
+        f = font(F_XB, self.size)
+        d0 = ImageDraw.Draw(Image.new('L', (1, 1)))
+        full = ' '.join(x for _, x in ws)
+        s = self.size
+        if d0.textlength(full, font=f) > self.max_w: s = int(self.size * self.max_w / d0.textlength(full, font=f)); f = font(F_XB, s)
+        W_ = d0.textlength(full, font=f); x0 = (self.W - W_) / 2
+        lay = Image.new('RGBA', (self.W, s * 2 + 40), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+        sh = Image.new('RGBA', lay.size, (0, 0, 0, 0)); ds = ImageDraw.Draw(sh)
+        x = x0
+        fade = min(1.0, (b - t) / 0.2)
+        for i, (tw, w) in enumerate(ws):
+            ww = d.textlength(w + ' ', font=f)
+            if tw <= t + 0.02 or i == 0:
+                p = min(1.0, (t - tw) / 0.12) if tw <= t else 1.0
+                col = TH['sub_new'] if (t - tw) < 0.25 and i == len(shown) - 1 else TH['sub']
+                al = int(255 * max(0.3, p) * fade)
+                yy = 14 + (1 - p) * 10
+                ds.text((x + 2, yy + 4), w, font=f, fill=(0, 0, 0, int(al * 0.8)))
+                d.text((x, yy), w, font=f, fill=col + (al,))
+            x += ww
+        sh = sh.filter(ImageFilter.GaussianBlur(6)); sh.alpha_composite(lay)
+        return over(frame, np.array(sh), 0, int(self.y - 14))
