@@ -336,6 +336,11 @@ def render():
             buf = rd.stdout.read(fsz)
             if len(buf) == fsz:
                 fr = np.frombuffer(buf, np.uint8).reshape(SRC_H, cw, 3).copy()
+                for bb_ in G.get('blur_boxes', []) + sh.get('blur_boxes', []):   # sensitive picture: blur (+ ban sign)
+                    if bb_['from'] <= s + k / FPS <= bb_['to']:
+                        x_, y_, w_, h_ = bb_['box']; xa, xb = max(x_ - bx, 0), min(x_ + w_ - bx, cw)
+                        if xb > xa:
+                            fr[y_:y_ + h_, xa:xb] = cv2.GaussianBlur(fr[y_:y_ + h_, xa:xb], (0, 0), bb_.get('sigma', 5) * 1.6)
                 if G.get('skin', True):
                     fr = rt(fr)          # tracked every frame, corrections fade out slowly (skin.Retoucher)
                 if pfx is not None:
