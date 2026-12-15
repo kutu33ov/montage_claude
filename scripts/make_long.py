@@ -349,6 +349,60 @@ for it in C.get('kinetic', []):
         it.setdefault('maxw', _room(it))
 KIN = Kinetic(C.get('kinetic', []), words, src2out, W, H) if C.get('kinetic') else None
 PAN = Panel(C.get('panels', []), anchor_out, W, H) if C.get('panels') else None
+
+def _track_head(it):
+    """per-frame head position over the item's window (YuNet on every frame, gaps interpolated, zero-lag Gaussian
+    smoothing inside each piece; never smoothed across a cut) -> offsets relative to the first frame"""
+    from skin import yunet_detect
+    from scipy.ndimage import gaussian_filter1d
+    t0, t1 = it['t0'], it['t1'] + 0.3
+    acc, xs, ys = 0.0, [], []
+    for s_, e_, z_, _f in plan:
+        a, b = acc, acc + (e_ - s_); acc = b
+        lo, hi = max(a, t0), min(b, t1)
+        if hi <= lo: continue
+        n = int(round(hi * FPS)) - int(round(lo * FPS))
+        if n <= 0: continue
+        o = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{s_ + lo - a:.3f}', '-i', SRC, '-frames:v', str(n), '-vf', 'scale=960:540',
+                            '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], capture_output=True).stdout
+        fr = np.frombuffer(o, np.uint8).reshape(-1, 540, 960, 3)
+        px, py = [], []
+        prev = None
+        for f_ in fr:
+            bb, _lm = yunet_detect(np.ascontiguousarray(f_))
+            # only HIS face: big enough and no jump (another shot / another person / a false hit) -> else hold
+            ok = bb is not None and bb[2] * 2 > 0.06 * W
+            if ok:
+                c_ = ((bb[0] + bb[2] / 2) * 2, (bb[1] + bb[3] * 0.45) * 2)
+                if prev is not None and np.hypot(c_[0] - prev[0], c_[1] - prev[1]) > 0.08 * W: ok = False
+            if not ok: px.append(np.nan); py.append(np.nan)
+            else: px.append(c_[0]); py.append(c_[1]); prev = c_
+        px, py = np.array(px, float), np.array(py, float)
+        for arr in (px, py):
+            ok = ~np.isnan(arr)
+            if ok.sum() == 0: arr[:] = np.nan; continue
+            arr[~ok] = np.interp(np.where(~ok)[0], np.where(ok)[0], arr[ok])
+            arr[:] = gaussian_filter1d(arr, it.get('track_smooth', 4.0), mode='nearest')
+        xs.append(px); ys.append(py)
+    X, Y = np.concatenate(xs), np.concatenate(ys)
+    if np.isnan(X).all(): return None
+    for arr in (X, Y):
+        ok = ~np.isnan(arr); arr[~ok] = np.interp(np.where(~ok)[0], np.where(ok)[0], arr[ok])
+    return (int(round(t0 * FPS)) / FPS, FPS, X - X[0], Y - Y[0])
+if KIN is not None:
+    for it in KIN.items:
+        if it.get('track'):
+            _cf = f'{wd}/{VID}.tracks.json'
+            _cache = json.load(open(_cf)) if os.path.exists(_cf) else {}
+            _key = f"{it['t0']:.3f}-{it['t1']:.3f}-{it.get('track_smooth', 4.0)}"
+            if _key in _cache: tr_ = (_cache[_key][0], FPS, np.array(_cache[_key][1]), np.array(_cache[_key][2]))
+            else:
+                tr_ = _track_head(it)
+                if tr_ is not None:
+                    _cache[_key] = [tr_[0], tr_[2].tolist(), tr_[3].tolist()]; json.dump(_cache, open(_cf, 'w'))
+            if tr_ is not None:
+                KIN.tracks[id(it)] = tr_
+                print(f"  track {it['t0']:.2f}: head moves x {tr_[2].min():.0f}..{tr_[2].max():.0f}, y {tr_[3].min():.0f}..{tr_[3].max():.0f}")
 from kinetic import Label, Subs
 def _out_ranges(rs): return [(src2out(a), src2out(b)) for a, b in rs]
 # clean bottom subtitles only on the on-location footage (owner, Dec 15 2026)

@@ -93,6 +93,14 @@ class Kinetic:
             self.items.append(dict(it, lines=lines, t0=t0, t1=t1, side=it.get('side', 'left')))
         if any(i.get('behind', True) for i in self.items): self.matte = Matte()
         self._layout = {}
+        self.tracks = {}      # id(item) -> (t_first_frame, fps, dx[], dy[]): text glued to the head (make_long fills it)
+
+    def offset(self, it, t):
+        tr = self.tracks.get(id(it))
+        if tr is None: return 0.0, 0.0
+        t0, fps, dx, dy = tr
+        i = int(round((t - t0) * fps)); i = min(max(i, 0), len(dx) - 1)
+        return float(dx[i]), float(dy[i])
 
     def active(self, t): return next((i for i in self.items if i['t0'] <= t < i['t1'] + 0.25), None)
 
@@ -134,7 +142,11 @@ class Kinetic:
         out_p = ease_out((t - it['t1']) / 0.25) if t > it['t1'] else 0.0      # exit: slide up + fade
         layer = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(layer)
         shadow = Image.new('RGBA', (W, H), (0, 0, 0, 0)); ds = ImageDraw.Draw(shadow)
-        y0 = cy - bh / 2 - 30 * out_p
+        tdx, tdy = self.offset(it, t)
+        # keep the whole block inside the frame while it follows the head
+        bx0 = margin if it['side'] == 'left' else W - margin - bw
+        tdx = min(max(tdx, 24 - bx0), W - 24 - (bx0 + bw)); tdy = min(max(tdy, 24 - (cy - bh / 2)), H - 24 - (cy + bh / 2))
+        y0 = cy - bh / 2 - 30 * out_p + tdy
         for r in rows:
             for tk, x in zip(r['ln'], r['xs']):
                 p = (t - tk['o']) / (0.22 if r['big'] else 0.16)
@@ -143,8 +155,8 @@ class Kinetic:
                 a = int(255 * min(1.0, p * 1.8) * (1 - out_p))
                 if a <= 0: continue
                 tw = d.textlength(tk['t'], font=r['f'])
-                if it['side'] == 'left': bx = margin + x
-                else: bx = W - margin - r['w'] + x
+                if it['side'] == 'left': bx = margin + x + tdx
+                else: bx = W - margin - r['w'] + x + tdx
                 # fly in: big words drop from above with overshoot, small words slide sideways
                 dx = 0 if r['big'] else (1 - sc) * (-60 if it['side'] == 'left' else 60)
                 dy = (1 - sc) * (-70 if r['big'] else 0)
