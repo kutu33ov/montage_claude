@@ -282,6 +282,7 @@ fx = FX(G, sh, words, src2out, total, parts, FPS, face_out, cap_top)
 fx.loop = sh.get('loop', G.get('loop', False))
 
 def render():
+    global cx, cy, bx, f
     import cv2
     from skin import Retoucher
     rt = Retoucher(sh.get('retouch', G.get('retouch')), size=float(np.median(f[:, 3])))   # expected face width from faces.json
@@ -296,6 +297,15 @@ def render():
     voice = f"{wd}/{sid}.voice.wav"
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', SRC, '-filter_complex_script', afg, '-map', '[aout]', '-c:a', 'pcm_s16le', voice], check=True)
     wav = fx.mix_audio(voice, f"{wd}/{sid}.wav")
+    # one-pass loudnorm overshoots on short clips (Dec 14 2026: -12.4 instead of -14) -> measure the final mix
+    # and correct the gain so every short really is -14 LUFS
+    _o = subprocess.run(['ffmpeg', '-hide_banner', '-i', wav, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr
+    _m = re.findall(r'I:\s+(-?[\d.]+) LUFS', _o)
+    if _m and abs(float(_m[-1]) + 14) > 0.3:
+        fixed = f"{wd}/{sid}.lufs.wav"
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-af', f'volume={-14 - float(_m[-1]):.2f}dB,alimiter=limit=0.89:level=false',
+                        '-c:a', 'pcm_s16le', fixed], check=True)
+        wav = fixed
     out = f"{G['outdir']}/{sid}.mp4"
     vf = f'ass={ass_path}:fontsdir=/usr/share/fonts,scale=out_color_matrix=bt709:out_range=tv'   # RGB->YUV with the HD matrix (was BT.601 -> washed colours)
     if fx.lut: vf = f"lut3d='{asset(fx.lut, 'luts')}'," + vf
@@ -312,6 +322,11 @@ def render():
     for s, e, z in plan:
         acc += e - s
         n = round(acc * FPS) - written
+        if sh.get('per_part_crop', G.get('per_part_crop')):   # parts from different clips (studio + night selfie):
+            ff = faces[(faces[:, 0] >= s - 0.5) & (faces[:, 0] <= e + 0.5)]   # re-centre the 9:16 crop per piece
+            if len(ff):
+                f = ff; cx = float(np.median(ff[:, 1])) + sh.get('x_shift', 0); cy = float(np.median(ff[:, 2]))
+                bx = int(min(max(cx - cw / 2, 0), SRC_W - cw))
         rd = subprocess.Popen(['ffmpeg', '-v', 'error', '-ss', f'{s:.3f}', '-t', f'{e - s:.3f}', '-i', SRC, '-an', '-frames:v', str(n),
             '-vf', (G['prefilter'] + ',' if G.get('prefilter') else '') + f'fps={FPS},crop={cw}:{SRC_H}:{bx}:0,scale=in_color_matrix=bt709:in_range=tv', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE)
         zx, zy, zw, zh = zoom_box(z)

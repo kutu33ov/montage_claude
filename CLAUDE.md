@@ -232,6 +232,12 @@ python3 scripts/make_long.py projects/<name>/long.json               # out/<id>.
   over the text) left/right; `maxw`/`y` are measured from the matte so a big word never hides behind him/the chair
   (`side: "auto"` picks the side with room). Rare info `panels` like his reference (dark frosted glass, red-dot label,
   big title, numbered rows with red pills, red footer + progress line), e.g. «это не лень» growing by one reason each time.
+- Kinetic glitch (owner, Dec 15 2026: half-transparent «П» of «ПРИВЫК» behind the chair): the matte edge is HARD
+  now and the free room is measured over the whole phrase (start/mid/end, union of mattes + drift margin).
+  Before a full render, preview every kinetic window and look at 3 frames of each.
+- Shorts from a long video with clips from different shoots: `"per_part_crop": true` re-centres the 9:16 crop per
+  piece (night selfie face is bigger and elsewhere). make_short now corrects the final mix to exactly −14 LUFS
+  (one-pass loudnorm gave −12.4 on a 22 s short).
 - `keep_pauses` [[a, b]] — his own comic timing (the cat insert) is not pause-cut.
 - Dirty / dusty desk on a tripod shot: `scripts/cleanplate.py build src work/clean --ranges … --poly …` (median plate,
   specks removed) + `"cleanplate": {"dir", "ranges"}` — only where the desk is visible, hands untouched.

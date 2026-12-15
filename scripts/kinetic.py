@@ -154,6 +154,7 @@ class Kinetic:
         lay = np.array(shadow)
         if it.get('behind', True) and self.matte is not None:
             m = self.matte(frame)
+            m = np.clip((m - 0.3) / 0.25, 0, 1)    # hard edge: a letter is either behind him or fully visible (no ghost «П»)
             lay[:, :, 3] = (lay[:, :, 3].astype(np.float32) * (1 - m)).astype(np.uint8)   # speaker stays in front
         else:
             if self.matte is not None: self.matte.prev = None

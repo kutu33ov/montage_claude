@@ -306,20 +306,27 @@ CAP_MODE = CAP.get('mode', 'all')   # 'all' = every word (first long video) | 'n
 sys.path.insert(0, HERE)
 from kinetic import Kinetic, Panel
 def _room(it):
-    """free width beside the speaker AND his chair (the matte cuts them out together) in the block's band;
-    tries a few heights so a big word never hides behind him (owner wants it readable)"""
+    """free width beside the speaker AND his chair (the matte cuts them out together) in the block's band, over the
+    WHOLE phrase (start / middle / end: he moves, the framing punches in) -> a big word never hides behind him"""
     from kinetic import Matte
     global _MATTE
     if '_MATTE' not in globals(): _MATTE = Matte()
-    seg = next((p for p in plan if p[0] - 0.01 <= it['from'] <= p[1] + 0.01), plan[0])
-    z, (cx, cy, fw) = seg[2], seg[3]
-    x, y, w_, h_ = box(z, cx, cy, fw)
-    o = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f"{it['from'] + 0.3:.2f}", '-i', SRC, '-frames:v', '1', '-f', 'rawvideo',
-                        '-pix_fmt', 'bgr24', '-'], capture_output=True).stdout
-    fr = np.frombuffer(o, np.uint8).reshape(H, W, 3)
-    M = np.float32([[W / w_, 0, -x * W / w_], [0, H / h_, -y * H / h_]])
-    _MATTE.prev = None
-    m = _MATTE(cv2.warpAffine(fr, M, (W, H))) > 0.4
+    ts_ = np.linspace(it['from'], it['to'] + 0.5, 4)
+    union = None
+    for t_ in ts_:
+        seg = next((p for p in plan if p[0] - 0.01 <= t_ <= p[1] + 0.01), None)
+        if seg is None: continue
+        z, (cx, cy, fw) = seg[2], seg[3]
+        x, y, w_, h_ = box(z, cx, cy, fw)
+        o = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f"{t_:.2f}", '-i', SRC, '-frames:v', '1', '-f', 'rawvideo',
+                            '-pix_fmt', 'bgr24', '-'], capture_output=True).stdout
+        if len(o) != W * H * 3: continue
+        fr = np.frombuffer(o, np.uint8).reshape(H, W, 3)
+        M = np.float32([[W / w_, 0, -x * W / w_], [0, H / h_, -y * H / h_]])
+        _MATTE.prev = None
+        m = _MATTE(cv2.warpAffine(fr, M, (W, H))) > 0.25
+        union = m if union is None else (union | m)
+    m = cv2.dilate(union.astype(np.uint8), np.ones((1, 41), np.uint8)) > 0     # + drift / small moves
     mg = it.get('margin', 120); best = None
     for yc in ([it['y']] if 'y' in it else [0.42, 0.32, 0.24]):
         band = m[int(max(0, yc * H - 170)):int(min(H, yc * H + 170))]
@@ -329,8 +336,8 @@ def _room(it):
         else: room = cols.min() - mg - 24
         if best is None or room > best[0] + 60: best = (room, yc)
         if room >= 600: best = (room, yc); break
-    it.setdefault('y', best[1])
-    return int(min(780, max(360, best[0])))
+    it['y'] = best[1] if 'y' not in it or it.get('_auto_y') else it['y']
+    return int(min(780, max(300, best[0])))
 for it in C.get('kinetic', []):
     if it.get('side', 'auto') == 'auto':          # pick the side with more room beside him
         r = {}
